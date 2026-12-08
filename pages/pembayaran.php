@@ -175,7 +175,7 @@ require_once __DIR__ . '/../includes/header.php';
 require_once __DIR__ . '/../includes/sidebar.php';
 ?>
 
-<main class="flex-1 min-w-0 p-5 md:p-8">
+<main class="w-full min-h-screen md:ml-20 md:mr-8 mt-8">
 
     <!-- HEADER -->
    

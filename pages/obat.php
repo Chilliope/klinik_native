@@ -113,7 +113,7 @@ require_once __DIR__ . '/../includes/header.php';
 require_once __DIR__ . '/../includes/sidebar.php';
 ?>
 
-<main class="min-w-0 flex-1 p-5 md:p-8">
+<main class="w-full min-h-screen md:ml-20 md:mr-8 mt-8">
     <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
             <p class="text-sm text-slate-500">Farmasi & Pelayanan</p>
