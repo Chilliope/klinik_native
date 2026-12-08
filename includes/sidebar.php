@@ -1,4 +1,4 @@
-<aside class="w-full bg-slate-900 text-white md:min-h-screen md:w-64">
+<aside class="w-full shrink-0 bg-slate-900 text-while md:sticky md:top-0 md:min-h-screen md:w-64 md:overflow-y-auto">
     <div class="border-b border-slate-700 px-6 py-5">
         <p class="text-lg font-bold">Klinik Sehat Sentosa</p>
         <p class="mt-1 text-xs text-slate-400">
