@@ -131,20 +131,40 @@ require_once __DIR__ . '/../includes/sidebar.php';
 <!-- CSS KHUSUS CETAK A4 TANPA PINDAH HALAMAN -->
 <style>
 @media print {
-    @page { size: A4 portrait; margin: 12mm 15mm; }
-    body * { visibility: hidden !important; }
-    #areaCetakA4, #areaCetakA4 * { visibility: visible !important; }
-    #modalCetakResep {
-        position: fixed !important; inset: 0 !important;
-        background: #fff !important; padding: 0 !important;
-        display: block !important; overflow: visible !important;
+    @page {
+        size: A4 portrait;
+        margin: 10mm 15mm;
     }
-    #modalCetakWrapper {
-        box-shadow: none !important; max-width: 100% !important;
-        width: 100% !important; padding: 0 !important; margin: 0 !important;
-        border-radius: 0 !important; max-height: none !important; overflow: visible !important;
+    html, body {
+        width: 210mm !important;
+        height: 265mm !important;
+        overflow: hidden !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #ffffff !important;
     }
-    .no-print { display: none !important; }
+    body * {
+        visibility: hidden !important;
+    }
+    #areaCetakA4, #areaCetakA4 * {
+        visibility: visible !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+    #areaCetakA4 {
+        position: absolute !important;
+        top: 0 !important;
+        left: 0 !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        border: none !important;
+        box-shadow: none !important;
+        background: #ffffff !important;
+    }
+    .no-print {
+        display: none !important;
+    }
 }
 </style>
 
