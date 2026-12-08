@@ -8,7 +8,6 @@ $flash_success = $_SESSION['flash_success'] ?? '';
 $flash_error   = $_SESSION['flash_error'] ?? '';
 unset($_SESSION['flash_success'], $_SESSION['flash_error']);
 
-// Helper eksekusi prepared statement ringkas
 function db_exec($conn, $sql, $types = '', ...$params) {
     $stmt = mysqli_prepare($conn, $sql);
     if ($types) mysqli_stmt_bind_param($stmt, $types, ...$params);
@@ -96,10 +95,26 @@ $open_detail_id = (int)($_GET['detail'] ?? 0);
 $golongan_list  = mysqli_fetch_all(mysqli_query($conn, 'SELECT * FROM GOLONGAN_OBAT ORDER BY NAMA_GOLONGAN'), MYSQLI_ASSOC);
 $obat_list      = mysqli_fetch_all(mysqli_query($conn, 'SELECT o.*, g.NAMA_GOLONGAN FROM OBAT o JOIN GOLONGAN_OBAT g ON o.ID_GOLONGAN = g.ID_GOLONGAN ORDER BY o.NAMA_OBAT'), MYSQLI_ASSOC);
 $kunjungan_list = mysqli_fetch_all(mysqli_query($conn, 'SELECT k.ID_KUNJUNGAN, k.TANGGAL_KUNJUNGAN, p.NAMA_PASIEN, d.NAMA_DOKTER FROM KUNJUNGAN k JOIN PASIEN p ON k.NO_RM=p.NO_RM JOIN DOKTER d ON k.ID_DOKTER=d.ID_DOKTER ORDER BY k.TANGGAL_KUNJUNGAN DESC'), MYSQLI_ASSOC);
-$resep_list     = mysqli_fetch_all(mysqli_query($conn, 'SELECT r.*, k.NO_RM, p.NAMA_PASIEN, d.NAMA_DOKTER, (SELECT COUNT(*) FROM RESEP_DETAIL rd WHERE rd.ID_RESEP=r.ID_RESEP) AS JML, (SELECT COALESCE(SUM(rd.JUMLAH*o.HARGA),0) FROM RESEP_DETAIL rd JOIN OBAT o ON rd.ID_OBAT=o.ID_OBAT WHERE rd.ID_RESEP=r.ID_RESEP) AS TOTAL FROM RESEP r LEFT JOIN KUNJUNGAN k ON r.ID_KUNJUNGAN=k.ID_KUNJUNGAN LEFT JOIN PASIEN p ON k.NO_RM=p.NO_RM LEFT JOIN DOKTER d ON k.ID_DOKTER=d.ID_DOKTER ORDER BY r.TANGGAL_RESEP DESC, r.ID_RESEP DESC'), MYSQLI_ASSOC);
+
+$resep_list = mysqli_fetch_all(
+    mysqli_query(
+        $conn,
+        'SELECT r.*, k.NO_RM, k.DIAGNOSIS, p.NAMA_PASIEN, p.JENIS_KELAMIN AS JK_PASIEN, p.TANGGAL_LAHIR, p.ALAMAT,
+                d.NAMA_DOKTER, d.SIP, pl.NAMA_POLI,
+                (SELECT COUNT(*) FROM RESEP_DETAIL rd WHERE rd.ID_RESEP=r.ID_RESEP) AS JML,
+                (SELECT COALESCE(SUM(rd.JUMLAH*o.HARGA),0) FROM RESEP_DETAIL rd JOIN OBAT o ON rd.ID_OBAT=o.ID_OBAT WHERE rd.ID_RESEP=r.ID_RESEP) AS TOTAL
+         FROM RESEP r
+         LEFT JOIN KUNJUNGAN k ON r.ID_KUNJUNGAN=k.ID_KUNJUNGAN
+         LEFT JOIN PASIEN p ON k.NO_RM=p.NO_RM
+         LEFT JOIN DOKTER d ON k.ID_DOKTER=d.ID_DOKTER
+         LEFT JOIN POLI pl ON d.ID_POLI=pl.ID_POLI
+         ORDER BY r.TANGGAL_RESEP DESC, r.ID_RESEP DESC'
+    ),
+    MYSQLI_ASSOC
+);
 
 $detail_map = [];
-$q_det = mysqli_query($conn, 'SELECT rd.*, o.NAMA_OBAT, o.SATUAN, o.HARGA FROM RESEP_DETAIL rd JOIN OBAT o ON rd.ID_OBAT=o.ID_OBAT');
+$q_det = mysqli_query($conn, 'SELECT rd.*, o.NAMA_OBAT, o.SATUAN, o.HARGA FROM RESEP_DETAIL rd JOIN OBAT o ON rd.ID_OBAT=o.ID_OBAT ORDER BY rd.ID_RESEP_DETAIL ASC');
 while ($r = mysqli_fetch_assoc($q_det)) $detail_map[(int)$r['ID_RESEP']][] = $r;
 
 $stats = [
@@ -113,7 +128,27 @@ require_once __DIR__ . '/../includes/header.php';
 require_once __DIR__ . '/../includes/sidebar.php';
 ?>
 
-<main class="w-full min-h-screen md:ml-20 md:mr-8 mt-8">
+<!-- CSS KHUSUS CETAK A4 TANPA PINDAH HALAMAN -->
+<style>
+@media print {
+    @page { size: A4 portrait; margin: 12mm 15mm; }
+    body * { visibility: hidden !important; }
+    #areaCetakA4, #areaCetakA4 * { visibility: visible !important; }
+    #modalCetakResep {
+        position: fixed !important; inset: 0 !important;
+        background: #fff !important; padding: 0 !important;
+        display: block !important; overflow: visible !important;
+    }
+    #modalCetakWrapper {
+        box-shadow: none !important; max-width: 100% !important;
+        width: 100% !important; padding: 0 !important; margin: 0 !important;
+        border-radius: 0 !important; max-height: none !important; overflow: visible !important;
+    }
+    .no-print { display: none !important; }
+}
+</style>
+
+<main class="min-w-0 flex-1 p-5 md:p-8">
     <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
             <p class="text-sm text-slate-500">Farmasi & Pelayanan</p>
@@ -200,6 +235,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
                             <td class="px-6 py-3.5 text-right font-medium">Rp <?= number_format($r['TOTAL'], 0, ',', '.') ?></td>
                             <td class="px-6 py-3.5"><span class="rounded-full border px-2.5 py-0.5 text-xs font-medium <?= $r['STATUS_RESEP'] === 'Selesai' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-amber-200 bg-amber-50 text-amber-700' ?>"><?= e($r['STATUS_RESEP']) ?></span></td>
                             <td class="whitespace-nowrap px-6 py-3.5 text-center space-x-1">
+                                <button onclick='cetakResep(<?= json_encode($r, JSON_HEX_APOS | JSON_HEX_QUOT) ?>)' class="rounded border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-700 hover:bg-sky-100">Cetak / PDF</button>
                                 <button onclick="bukaDetail(<?= $r['ID_RESEP'] ?>)" class="rounded border border-teal-200 bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-700 hover:bg-teal-100">Rincian</button>
                                 <button onclick='formResep(<?= json_encode($r, JSON_HEX_APOS | JSON_HEX_QUOT) ?>)' class="rounded border border-slate-300 px-2.5 py-1 text-xs hover:bg-slate-100">Edit</button>
                                 <form method="POST" class="inline" onsubmit="return confirm('Hapus resep ini?');"><input type="hidden" name="action" value="hapus_resep"><input type="hidden" name="id_resep" value="<?= $r['ID_RESEP'] ?>"><button class="rounded border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs text-rose-700 hover:bg-rose-100">Hapus</button></form>
@@ -266,6 +302,110 @@ require_once __DIR__ . '/../includes/sidebar.php';
     </div>
 </div>
 
+<!-- MODAL PRATINJAU CETAK RESEP A4 DENGAN KOP SURAT (TANPA PINDAH HALAMAN) -->
+<div id="modalCetakResep" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 p-4">
+    <div id="modalCetakWrapper" class="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+        <!-- Toolbar Aksi Modal -->
+        <div class="no-print mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+            <div>
+                <h3 class="text-base font-bold text-slate-900">Pratinjau Dokumen Resep (Format A4)</h3>
+                <p class="text-xs text-slate-500">Pilih "Save as PDF" pada tujuan printer untuk menyimpan sebagai PDF.</p>
+            </div>
+            <div class="flex gap-2">
+                <button type="button" onclick="window.print()" class="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800">
+                    Print / Simpan PDF
+                </button>
+                <button type="button" onclick="toggleModal('modalCetakResep', 0)" class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+                    Tutup
+                </button>
+            </div>
+        </div>
+
+        <!-- LEMBAR DOKUMEN RESEP A4 -->
+        <div id="areaCetakA4" class="mx-auto border border-slate-300 bg-white p-8 text-slate-900 print:border-0 print:p-0">
+            <!-- KOP SURAT KLINIK -->
+            <div class="flex items-center justify-between border-b-4 border-double border-slate-800 pb-4">
+                <div class="flex items-center gap-4">
+                    <div class="flex h-14 w-14 items-center justify-center rounded-xl bg-teal-700 text-2xl font-extrabold text-white">
+                        +
+                    </div>
+                    <div>
+                        <h2 class="text-xl font-extrabold tracking-wide text-slate-900 uppercase">Klinik Sehat Sentosa</h2>
+                        <p class="text-xs font-medium text-teal-700">Pelayanan Kesehatan Rawat Jalan & Farmasi Terpadu</p>
+                        <p class="mt-0.5 text-xs text-slate-600">Jl. A. Yani Km. 4,5 Banjarmasin, Kalimantan Selatan • Telp. (0511) 325-8890</p>
+                    </div>
+                </div>
+                <div class="text-right">
+                    <span class="inline-block rounded border border-slate-800 px-3 py-1 text-xs font-bold uppercase tracking-wider">Resep Dokter</span>
+                    <p id="cetak_no_resep" class="mt-1 font-mono text-sm font-bold text-slate-800">#RSP-001</p>
+                </div>
+            </div>
+
+            <!-- IDENTITAS DOKTER & PASIEN -->
+            <div class="mt-5 grid grid-cols-2 gap-6 rounded-lg border border-slate-200 bg-slate-50/70 p-4 text-xs">
+                <div class="space-y-1.5">
+                    <p class="font-bold uppercase tracking-wider text-slate-500">Data Pemeriksa</p>
+                    <div class="grid grid-cols-3"><span class="text-slate-500">Dokter</span><span id="cetak_dokter" class="col-span-2 font-semibold">: -</span></div>
+                    <div class="grid grid-cols-3"><span class="text-slate-500">No. SIP</span><span id="cetak_sip" class="col-span-2 font-mono">: -</span></div>
+                    <div class="grid grid-cols-3"><span class="text-slate-500">Poli</span><span id="cetak_poli" class="col-span-2">: -</span></div>
+                    <div class="grid grid-cols-3"><span class="text-slate-500">Tanggal</span><span id="cetak_tanggal" class="col-span-2">: -</span></div>
+                </div>
+                <div class="space-y-1.5">
+                    <p class="font-bold uppercase tracking-wider text-slate-500">Identitas Pasien</p>
+                    <div class="grid grid-cols-3"><span class="text-slate-500">No. RM</span><span id="cetak_norm" class="col-span-2 font-mono font-semibold">: -</span></div>
+                    <div class="grid grid-cols-3"><span class="text-slate-500">Nama Pasien</span><span id="cetak_pasien" class="col-span-2 font-semibold">: -</span></div>
+                    <div class="grid grid-cols-3"><span class="text-slate-500">L/P & Tgl Lahir</span><span id="cetak_lahir" class="col-span-2">: -</span></div>
+                    <div class="grid grid-cols-3"><span class="text-slate-500">Alamat</span><span id="cetak_alamat" class="col-span-2">: -</span></div>
+                </div>
+            </div>
+
+            <!-- RINCIAN OBAT (R/) -->
+            <div class="mt-6">
+                <div class="mb-2 flex items-center justify-between">
+                    <p class="text-sm font-bold italic text-slate-800">R/ Daftar Obat yang Diresepkan:</p>
+                    <span id="cetak_status" class="rounded border border-slate-300 px-2 py-0.5 text-[11px] font-semibold uppercase">Status: -</span>
+                </div>
+                <table class="w-full border-collapse border border-slate-300 text-xs">
+                    <thead>
+                        <tr class="bg-slate-100 text-left uppercase text-slate-700">
+                            <th class="border border-slate-300 px-3 py-2 text-center w-10">No</th>
+                            <th class="border border-slate-300 px-3 py-2">Nama Obat</th>
+                            <th class="border border-slate-300 px-3 py-2 text-center w-24">Jumlah</th>
+                            <th class="border border-slate-300 px-3 py-2">Signa / Aturan Pakai</th>
+                            <th class="border border-slate-300 px-3 py-2 text-right w-28">Subtotal</th>
+                        </tr>
+                    </thead>
+                    <tbody id="cetak_tbody"></tbody>
+                    <tfoot>
+                        <tr class="bg-slate-50 font-bold">
+                            <td colspan="4" class="border border-slate-300 px-3 py-2 text-right">Total Estimasi Biaya Obat</td>
+                            <td id="cetak_total" class="border border-slate-300 px-3 py-2 text-right">Rp 0</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+
+            <!-- CATATAN & TANDA TANGAN DOKTER -->
+            <div class="mt-10 grid grid-cols-2 gap-8 text-xs">
+                <div class="rounded-lg border border-dashed border-slate-300 p-3 text-slate-600">
+                    <p class="font-semibold text-slate-800">Catatan Farmasi:</p>
+                    <ul class="mt-1 list-disc pl-4 space-y-0.5">
+                        <li>Gunakan obat sesuai aturan pakai yang tertera.</li>
+                        <li>Resep ini sah jika disertai tanda tangan dokter pemeriksa.</li>
+                    </ul>
+                </div>
+                <div class="text-center">
+                    <p id="cetak_ttd_tgl" class="text-slate-600">Banjarmasin, -</p>
+                    <p class="mt-0.5 font-semibold text-slate-800">Dokter Pemeriksa,</p>
+                    <div class="h-16"></div>
+                    <p id="cetak_ttd_dokter" class="font-bold underline text-slate-900">( .............................. )</p>
+                    <p id="cetak_ttd_sip" class="mt-0.5 font-mono text-[11px] text-slate-500">SIP: -</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script>
 const detailMap = <?= json_encode($detail_map, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
 const toggleModal = (id, s) => { const el = document.getElementById(id); el.classList.toggle('hidden', !s); el.classList.toggle('flex', !!s); };
@@ -305,6 +445,40 @@ function bukaDetail(id) {
             </td>
         </tr>`).join('') : '<tr><td colspan="5" class="px-4 py-6 text-center text-slate-500">Belum ada item obat.</td></tr>';
     toggleModal('modalDetail', 1);
+}
+function cetakResep(r) {
+    const noRsp = '#RSP-' + String(r.ID_RESEP).padStart(3, '0');
+    document.getElementById('cetak_no_resep').textContent   = noRsp;
+    document.getElementById('cetak_dokter').textContent     = ': ' + (r.NAMA_DOKTER || '-');
+    document.getElementById('cetak_sip').textContent        = ': ' + (r.SIP || '-');
+    document.getElementById('cetak_poli').textContent       = ': ' + (r.NAMA_POLI || '-');
+    document.getElementById('cetak_tanggal').textContent    = ': ' + (r.TANGGAL_RESEP || '-');
+    document.getElementById('cetak_norm').textContent       = ': ' + (r.NO_RM || '-');
+    document.getElementById('cetak_pasien').textContent     = ': ' + (r.NAMA_PASIEN || 'Pasien Umum');
+    document.getElementById('cetak_lahir').textContent      = ': ' + (r.JK_PASIEN ? `${r.JK_PASIEN} / ${r.TANGGAL_LAHIR}` : '-');
+    document.getElementById('cetak_alamat').textContent     = ': ' + (r.ALAMAT || '-');
+    document.getElementById('cetak_status').textContent     = 'Status: ' + (r.STATUS_RESEP || '-');
+    document.getElementById('cetak_ttd_tgl').textContent    = 'Banjarmasin, ' + (r.TANGGAL_RESEP || '-');
+    document.getElementById('cetak_ttd_dokter').textContent = r.NAMA_DOKTER || '( .............................. )';
+    document.getElementById('cetak_ttd_sip').textContent    = 'SIP: ' + (r.SIP || '-');
+
+    const items = detailMap[r.ID_RESEP] || [];
+    let grandTotal = 0;
+    document.getElementById('cetak_tbody').innerHTML = items.length ? items.map((item, idx) => {
+        const sub = Number(item.JUMLAH) * Number(item.HARGA);
+        grandTotal += sub;
+        return `
+            <tr>
+                <td class="border border-slate-300 px-3 py-2 text-center">${idx + 1}</td>
+                <td class="border border-slate-300 px-3 py-2 font-medium">${item.NAMA_OBAT}</td>
+                <td class="border border-slate-300 px-3 py-2 text-center">${item.JUMLAH} ${item.SATUAN}</td>
+                <td class="border border-slate-300 px-3 py-2">${item.ATURAN_PAKAI}</td>
+                <td class="border border-slate-300 px-3 py-2 text-right">Rp ${sub.toLocaleString('id-ID')}</td>
+            </tr>`;
+    }).join('') : '<tr><td colspan="5" class="border border-slate-300 px-3 py-4 text-center text-slate-500">Belum ada rincian obat pada resep ini.</td></tr>';
+
+    document.getElementById('cetak_total').textContent = 'Rp ' + grandTotal.toLocaleString('id-ID');
+    toggleModal('modalCetakResep', 1);
 }
 function filterRows(cls, q, cat = '') {
     document.querySelectorAll('.' + cls).forEach(tr => {
