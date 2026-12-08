@@ -1,4 +1,4 @@
-<aside class="fixed left-0 top-0 z-50 h-screen w-64 overflow-y-auto bg-slate-900 text-white">
+<aside class="no-print fixed left-0 top-0 z-50 h-screen w-64 overflow-y-auto bg-slate-900 text-white">
     <div class="border-b border-slate-700 px-6 py-5">
         <p class="text-lg font-bold">Klinik Sehat Sentosa</p>
         <p class="mt-1 text-xs text-slate-400">
@@ -59,6 +59,5 @@
 
     </nav>
 </aside>
-<div class="h-screen w-64 bg-slate-900 text-white">
 
-</div>
+<div class="no-print h-screen w-64 bg-slate-900 text-white"></div>
