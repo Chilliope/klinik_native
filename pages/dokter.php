@@ -126,7 +126,7 @@ require_once __DIR__ . '/../includes/header.php';
 require_once __DIR__ . '/../includes/sidebar.php';
 ?>
 
-<main class="flex-1 p-5 md:p-8">
+<main class="min-w-0 flex-1 p-5 md:p-8">
     <div class="mb-6">
         <p class="text-sm text-slate-500">Manajemen Tenaga Medis</p>
         <h1 class="text-2xl font-bold text-slate-900">Dokter dan Jadwal Praktik</h1>
