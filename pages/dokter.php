@@ -6,6 +6,13 @@ require_login();
 $page_title = 'Dokter dan Jadwal Praktik';
 require_once __DIR__ . '/../includes/header.php';
 require_once __DIR__ . '/../includes/sidebar.php';
+
+$sql_dokter = 'SELECT d.*, p.NAMA_POLI
+               FROM DOKTER d
+                JOIN POLI p ON d.ID_POLI = p.ID_POLI
+                ORDER BY d.NAMA_DOKTER ASC';
+$result_dokter
+
 ?>
 <main class="flex-1 p-5 md:p-8">
     <div class="mb-6">
