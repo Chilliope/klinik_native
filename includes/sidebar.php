@@ -22,6 +22,11 @@
             Data Pasien
         </a>
 
+        <a href="<?= BASE_URL ?>pages/pendaftaran-pasien.php"
+           class="block rounded-lg px-4 py-3 hover:bg-slate-800">
+            Pendaftaran Pasien
+        </a>
+
         <a href="<?= BASE_URL ?>pages/antrian.php"
            class="block rounded-lg px-4 py-3 hover:bg-slate-800">
             Antrian
