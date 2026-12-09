@@ -483,8 +483,16 @@ require_once __DIR__ . '/../includes/sidebar.php';
                                             data-darah="<?= e($row['GOLONGAN_DARAH'] ?? ''); ?>"
                                             data-alamat="<?= e($row['ALAMAT']); ?>"
                                             data-bpjs="<?= e($row['NO_BPJS'] ?? ''); ?>"
-                                            class="rounded-lg bg-blue-100 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-200">
-                                            Edit
+                                            title="Edit Pasien"
+                                            aria-label="Edit Pasien"
+                                            class="rounded-lg bg-blue-100 p-2 text-blue-700 hover:bg-blue-200">
+                                            <svg xmlns="http://www.w3.org/2000/svg"
+                                                width="17" height="17" viewBox="0 0 24 24"
+                                                fill="none" stroke="currentColor" stroke-width="2"
+                                                stroke-linecap="round" stroke-linejoin="round">
+                                                <path d="M12 20h9"/>
+                                                <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/>
+                                            </svg>
                                         </button>
 
                                         <button
@@ -492,8 +500,19 @@ require_once __DIR__ . '/../includes/sidebar.php';
                                             onclick="bukaHapus(this)"
                                             data-rm="<?= e($row['NO_RM']); ?>"
                                             data-nama="<?= e($row['NAMA_PASIEN']); ?>"
-                                            class="rounded-lg bg-red-100 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-200">
-                                            Hapus
+                                            title="Hapus Pasien"
+                                            aria-label="Hapus Pasien"
+                                            class="rounded-lg bg-red-100 p-2 text-red-700 hover:bg-red-200">
+                                            <svg xmlns="http://www.w3.org/2000/svg"
+                                                width="17" height="17" viewBox="0 0 24 24"
+                                                fill="none" stroke="currentColor" stroke-width="2"
+                                                stroke-linecap="round" stroke-linejoin="round">
+                                                <path d="M3 6h18"/>
+                                                <path d="M8 6V4h8v2"/>
+                                                <path d="m19 6-1 14H6L5 6"/>
+                                                <path d="M10 11v5"/>
+                                                <path d="M14 11v5"/>
+                                            </svg>
                                         </button>
 
                                     </div>
