@@ -15,8 +15,9 @@ if (empty($_SESSION['csrf_antrian'])) {
 }
 
 // Penyimpanan jumlah pemanggilan sementara
-if (!isset($_SESSION['jumlah_panggilan'])) {
+if (isset($_GET['reset_panggilan'])) {
     $_SESSION['jumlah_panggilan'] = [];
+    redirect('antrian.php');
 }
 
 // Urutan pasien yang dipanggil kembali
@@ -174,7 +175,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     mysqli_stmt_execute($stmtUpdate);
 
-    if (mysqli_stmt_affected_rows($stmtUpdate) > 0) {
+if (
+    mysqli_stmt_affected_rows($stmtUpdate) > 0 ||
+    (
+        $aksi === 'panggil' &&
+        $statusLama === 'Dipanggil' &&
+        $statusBaru === 'Dipanggil'
+    )
+) {
 
         $_SESSION['flash'] = [
             'type' => 'success',
