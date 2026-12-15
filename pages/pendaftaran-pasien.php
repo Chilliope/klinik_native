@@ -1,5 +1,6 @@
 <?php
 session_start();
+
 require_once __DIR__ . '/../includes/auth.php';
 require_login();
 
@@ -7,327 +8,210 @@ require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../config/database.php';
 
 date_default_timezone_set('Asia/Makassar');
+mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+
+/* =========================================================
+   PENGATURAN HALAMAN
+   Mengelola pendaftaran pasien baru dan membuat nomor antrean berdasarkan poli tujuan.
+========================================================= */
+
+if (!function_exists('e')) {
+    function e($value) {
+        return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
+    }
+}
 
 if (empty($_SESSION['csrf_pendaftaran'])) {
     $_SESSION['csrf_pendaftaran'] = bin2hex(random_bytes(32));
 }
 
-function flashPendaftaran($type, $message)
-{
-    $_SESSION['flash_pendaftaran'] = [
-        'type' => $type,
-        'message' => $message
-    ];
+function flashPendaftaran($type, $message) {
+    $_SESSION['flash_pendaftaran'] = ['type' => $type, 'message' => $message];
 }
 
-function nomorRMBaru($conn)
-{
+function nomorRMBaru($conn) {
     $result = mysqli_query($conn, "
         SELECT NO_RM FROM pasien
         WHERE NO_RM REGEXP '^RM[0-9]+$'
-        ORDER BY CAST(SUBSTRING(NO_RM, 3) AS UNSIGNED) DESC
-        LIMIT 1
+        ORDER BY CAST(SUBSTRING(NO_RM, 3) AS UNSIGNED) DESC LIMIT 1
     ");
-
     $data = mysqli_fetch_assoc($result);
-    $nomor = $data ? (int) substr($data['NO_RM'], 2) + 1 : 1;
-
+    $nomor = $data ? ((int) substr($data['NO_RM'], 2) + 1) : 1;
     do {
-        $noRM = 'RM' . str_pad($nomor, 3, '0', STR_PAD_LEFT);
-
-        $stmt = mysqli_prepare($conn, "SELECT NO_RM FROM pasien WHERE NO_RM = ?");
-        mysqli_stmt_bind_param($stmt, "s", $noRM);
+        $noRM = 'RM' . str_pad((string) $nomor, 3, '0', STR_PAD_LEFT);
+        $stmt = mysqli_prepare($conn, 'SELECT 1 FROM pasien WHERE NO_RM = ? LIMIT 1');
+        mysqli_stmt_bind_param($stmt, 's', $noRM);
         mysqli_stmt_execute($stmt);
-
         $ada = mysqli_num_rows(mysqli_stmt_get_result($stmt)) > 0;
         mysqli_stmt_close($stmt);
-
         if ($ada) $nomor++;
     } while ($ada);
-
     return $noRM;
 }
 
-// PROSES PENDAFTARAN
+/* Ambil daftar poli dari database untuk pilihan pada formulir. */
+$daftarPoli = [];
+$resultPoli = mysqli_query($conn, 'SELECT ID_POLI, NAMA_POLI FROM poli ORDER BY ID_POLI ASC');
+while ($rowPoli = mysqli_fetch_assoc($resultPoli)) $daftarPoli[] = $rowPoli;
+
+/* =========================================================
+   PROSES PENDAFTARAN PASIEN DAN PEMBUATAN ANTREAN
+   Pasien baru/lama + poli -> langsung masuk tabel antrian.
+========================================================= */
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-
-    $token = $_POST['csrf_token'] ?? '';
-
-    if (!is_string($token) ||
-        !hash_equals($_SESSION['csrf_pendaftaran'], $token)) {
-        flashPendaftaran('error', 'Permintaan tidak valid.');
-        redirect('pendaftaran-pasien.php');
-    }
-
-    $jenis = $_POST['jenis_pasien'] ?? '';
-    $idPoli = (int) ($_POST['id_poli'] ?? 0);
-    $noRM = trim($_POST['no_rm'] ?? '');
-
-    $lockNama = '';
     $lockDidapat = false;
-
-    mysqli_begin_transaction($conn);
+    $lockRMDidapat = false;
+    $transaksiAktif = false;
+    $lockNama = '';
+    $lockRM = 'klinik_rm_pasien';
+    $idPoli = filter_var($_POST['id_poli'] ?? null, FILTER_VALIDATE_INT);
 
     try {
+        $token = $_POST['csrf_token'] ?? '';
+        if (!is_string($token) || !hash_equals($_SESSION['csrf_pendaftaran'], $token)) {
+            throw new Exception('Sesi formulir tidak valid. Silakan muat ulang halaman.');
+        }
+        if (!$idPoli) throw new Exception('Silakan pilih poli tujuan.');
 
-        // VALIDASI POLI
-        $stmt = mysqli_prepare($conn,
-            "SELECT ID_POLI, NAMA_POLI FROM poli WHERE ID_POLI = ?"
-        );
-        mysqli_stmt_bind_param($stmt, "i", $idPoli);
+        $stmt = mysqli_prepare($conn, 'SELECT ID_POLI, NAMA_POLI FROM poli WHERE ID_POLI = ? LIMIT 1');
+        mysqli_stmt_bind_param($stmt, 'i', $idPoli);
         mysqli_stmt_execute($stmt);
-        $poli = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+        $poliDipilih = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
         mysqli_stmt_close($stmt);
+        if (!$poliDipilih) throw new Exception('Poli tujuan tidak ditemukan.');
 
-        if (!$poli) {
-            throw new Exception('Poli tujuan tidak ditemukan.');
+        mysqli_begin_transaction($conn);
+        $transaksiAktif = true;
+
+        // Pendaftaran ini khusus pasien baru. Pengelolaan pasien lama dilakukan pada halaman Kunjungan.
+        $nik = trim($_POST['nik'] ?? '');
+        $nama = trim($_POST['nama_pasien'] ?? '');
+        $jk = $_POST['jenis_kelamin'] ?? '';
+        $tanggal = $_POST['tanggal_lahir'] ?? '';
+        $darah = $_POST['golongan_darah'] ?? '';
+        $alamat = trim($_POST['alamat'] ?? '');
+        $bpjs = trim($_POST['no_bpjs'] ?? '');
+
+        if (!preg_match('/^[0-9]{16}$/', $nik)) throw new Exception('NIK wajib terdiri dari 16 digit angka.');
+        if ($nama === '' || mb_strlen($nama) > 100) throw new Exception('Nama pasien wajib diisi dan maksimal 100 karakter.');
+        if (!in_array($jk, ['L', 'P'], true)) throw new Exception('Silakan pilih jenis kelamin pasien.');
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggal) || !checkdate((int)substr($tanggal,5,2), (int)substr($tanggal,8,2), (int)substr($tanggal,0,4)) || $tanggal > date('Y-m-d')) {
+            throw new Exception('Tanggal lahir tidak valid.');
+        }
+        if (!in_array($darah, ['', 'A', 'B', 'AB', 'O'], true)) throw new Exception('Pilihan golongan darah tidak valid.');
+        if ($alamat === '' || mb_strlen($alamat) > 255) throw new Exception('Alamat wajib diisi dan maksimal 255 karakter.');
+        if ($bpjs !== '' && !preg_match('/^[0-9]{13}$/', $bpjs)) throw new Exception('Nomor BPJS harus terdiri dari 13 digit angka.');
+
+        $stmt = mysqli_prepare($conn, 'SELECT GET_LOCK(?, 10) AS hasil');
+        mysqli_stmt_bind_param($stmt, 's', $lockRM);
+        mysqli_stmt_execute($stmt);
+        $hasilLockRM = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+        mysqli_stmt_close($stmt);
+        if ((int)($hasilLockRM['hasil'] ?? 0) !== 1) throw new Exception('Sistem sedang membuat nomor RM. Silakan coba kembali.');
+        $lockRMDidapat = true;
+
+        $stmt = mysqli_prepare($conn, 'SELECT NO_RM FROM pasien WHERE NIK = ? LIMIT 1');
+        mysqli_stmt_bind_param($stmt, 's', $nik);
+        mysqli_stmt_execute($stmt);
+        $pasienNIK = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+        mysqli_stmt_close($stmt);
+        if ($pasienNIK) throw new Exception('NIK sudah terdaftar dengan No. RM ' . $pasienNIK['NO_RM'] . '. Silakan lanjutkan melalui halaman Kunjungan.');
+        if ($bpjs !== '') {
+            $stmt = mysqli_prepare($conn, 'SELECT NO_RM FROM pasien WHERE NO_BPJS = ? LIMIT 1');
+            mysqli_stmt_bind_param($stmt, 's', $bpjs);
+            mysqli_stmt_execute($stmt);
+            $pasienBPJS = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+            mysqli_stmt_close($stmt);
+            if ($pasienBPJS) throw new Exception('Nomor BPJS sudah digunakan oleh pasien dengan No. RM ' . $pasienBPJS['NO_RM'] . '.');
         }
 
-        // PASIEN BARU
-        if ($jenis === 'baru') {
+        $noRM = nomorRMBaru($conn);
+        $darahDB = $darah === '' ? null : $darah;
+        $bpjsDB = $bpjs === '' ? null : $bpjs;
+        $stmt = mysqli_prepare($conn, 'INSERT INTO pasien (NO_RM, NIK, NAMA_PASIEN, JENIS_KELAMIN, TANGGAL_LAHIR, GOLONGAN_DARAH, ALAMAT, NO_BPJS) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+        mysqli_stmt_bind_param($stmt, 'ssssssss', $noRM, $nik, $nama, $jk, $tanggal, $darahDB, $alamat, $bpjsDB);
+        mysqli_stmt_execute($stmt);
+        mysqli_stmt_close($stmt);
+        $pasien = ['NO_RM' => $noRM, 'NIK' => $nik, 'NAMA_PASIEN' => $nama];
 
-            $nik = trim($_POST['nik'] ?? '');
-            $nama = trim($_POST['nama_pasien'] ?? '');
-            $jk = $_POST['jenis_kelamin'] ?? '';
-            $tanggal = $_POST['tanggal_lahir'] ?? '';
-            $darah = $_POST['golongan_darah'] ?? '';
-            $alamat = trim($_POST['alamat'] ?? '');
-            $bpjs = trim($_POST['no_bpjs'] ?? '');
-
-            if (
-                !preg_match('/^[0-9]{16}$/', $nik) ||
-                $nama === '' ||
-                !in_array($jk, ['L', 'P'], true) ||
-                !preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggal) ||
-                !checkdate(
-                    (int) substr($tanggal, 5, 2),
-                    (int) substr($tanggal, 8, 2),
-                    (int) substr($tanggal, 0, 4)
-                ) ||
-                $tanggal > date('Y-m-d') ||
-                !in_array($darah, ['', 'A', 'B', 'AB', 'O'], true) ||
-                $alamat === '' ||
-                ($bpjs !== '' && !preg_match('/^[0-9]{13}$/', $bpjs))
-            ) {
-                throw new Exception('Periksa kembali identitas pasien. NIK harus 16 digit dan BPJS harus 13 digit.');
-            }
-
-            // KUNCI PEMBUATAN NOMOR RM
-            $lockNama = 'klinik_rm_pasien';
-
-            $stmt = mysqli_prepare($conn, "SELECT GET_LOCK(?, 5) AS hasil");
-            mysqli_stmt_bind_param($stmt, "s", $lockNama);
-            mysqli_stmt_execute($stmt);
-            $lock = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
-            mysqli_stmt_close($stmt);
-
-            if ((int) $lock['hasil'] !== 1) {
-                throw new Exception('Pendaftaran lain sedang diproses. Coba kembali.');
-            }
-
-            $lockDidapat = true;
-
-            // CEK NIK DAN BPJS
-            $stmt = mysqli_prepare($conn, "
-                SELECT NO_RM FROM pasien
-                WHERE NIK = ? OR (? <> '' AND NO_BPJS = ?)
-                LIMIT 1
-            ");
-            mysqli_stmt_bind_param($stmt, "sss", $nik, $bpjs, $bpjs);
-            mysqli_stmt_execute($stmt);
-            $duplikat = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
-            mysqli_stmt_close($stmt);
-
-            if ($duplikat) {
-                throw new Exception('NIK atau nomor BPJS sudah terdaftar. Gunakan pilihan pasien lama.');
-            }
-
-            $noRM = nomorRMBaru($conn);
-            $darah = $darah === '' ? null : $darah;
-            $bpjs = $bpjs === '' ? null : $bpjs;
-
-            $stmt = mysqli_prepare($conn, "
-                INSERT INTO pasien (
-                    NO_RM, NIK, NAMA_PASIEN, JENIS_KELAMIN,
-                    TANGGAL_LAHIR, GOLONGAN_DARAH, ALAMAT, NO_BPJS
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            ");
-
-            mysqli_stmt_bind_param(
-                $stmt, "ssssssss",
-                $noRM, $nik, $nama, $jk,
-                $tanggal, $darah, $alamat, $bpjs
-            );
-
-            if (!mysqli_stmt_execute($stmt)) {
-                throw new Exception('Gagal menyimpan data pasien.');
-            }
-
-            mysqli_stmt_close($stmt);
-        }
-
-        // PASIEN LAMA
-        elseif ($jenis === 'lama') {
-
-            if ($noRM === '') {
-                throw new Exception('Silakan pilih pasien terlebih dahulu.');
-            }
-
-            $stmt = mysqli_prepare($conn, "
-                SELECT NO_RM FROM pasien WHERE NO_RM = ?
-            ");
-            mysqli_stmt_bind_param($stmt, "s", $noRM);
-            mysqli_stmt_execute($stmt);
-            $pasien = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
-            mysqli_stmt_close($stmt);
-
-            if (!$pasien) {
-                throw new Exception('Data pasien tidak ditemukan.');
-            }
-        } else {
-            throw new Exception('Jenis pendaftaran tidak valid.');
-        }
-
-        // KUNCI NOMOR ANTREAN PER POLI DAN TANGGAL
+        // Kunci nomor antrean per poli dan tanggal agar nomor tidak ganda.
         $tanggalAntrian = date('Y-m-d');
         $lockNama = 'antrian_' . $idPoli . '_' . $tanggalAntrian;
-
-        $stmt = mysqli_prepare($conn, "SELECT GET_LOCK(?, 5) AS hasil");
-        mysqli_stmt_bind_param($stmt, "s", $lockNama);
+        $stmt = mysqli_prepare($conn, 'SELECT GET_LOCK(?, 10) AS hasil');
+        mysqli_stmt_bind_param($stmt, 's', $lockNama);
         mysqli_stmt_execute($stmt);
-        $lock = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+        $hasilLock = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
         mysqli_stmt_close($stmt);
-
-        if ((int) $lock['hasil'] !== 1) {
-            throw new Exception('Antrean sedang diproses. Silakan coba kembali.');
-        }
-
+        if ((int)($hasilLock['hasil'] ?? 0) !== 1) throw new Exception('Antrean sedang diproses. Silakan coba kembali.');
         $lockDidapat = true;
 
-        // CEK ANTREAN GANDA
-        $stmt = mysqli_prepare($conn, "
-            SELECT ID_ANTRIAN FROM antrian
-            WHERE NO_RM = ? AND ID_POLI = ? AND TANGGAL_ANTRIAN = ?
-            LIMIT 1
-        ");
-        mysqli_stmt_bind_param($stmt, "sis", $noRM, $idPoli, $tanggalAntrian);
+        // Cegah pasien mendapat antrean ganda pada poli yang sama di hari yang sama.
+        $stmt = mysqli_prepare($conn, 'SELECT ID_ANTRIAN FROM antrian WHERE NO_RM = ? AND ID_POLI = ? AND TANGGAL_ANTRIAN = ? LIMIT 1');
+        mysqli_stmt_bind_param($stmt, 'sis', $noRM, $idPoli, $tanggalAntrian);
         mysqli_stmt_execute($stmt);
         $antreanAda = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
         mysqli_stmt_close($stmt);
+        if ($antreanAda) throw new Exception('Pasien ini sudah memiliki antrean di poli tersebut hari ini.');
 
-        if ($antreanAda) {
-            throw new Exception('Pasien sudah memiliki antrean di poli ini hari ini.');
-        }
-
-        // KODE POLI
-        $prefix = [
-            1 => 'A',
-            2 => 'B',
-            3 => 'C'
-        ];
-
-        if (!isset($prefix[$idPoli])) {
-            throw new Exception('Kode antrean poli belum tersedia.');
-        }
-
+        // Prefix antrean: A untuk Poli Umum, B untuk Poli Gigi, C untuk Poli Anak.
+        $prefix = [1 => 'A', 2 => 'B', 3 => 'C'];
+        if (!isset($prefix[$idPoli])) throw new Exception('Kode antrean untuk poli ini belum tersedia.');
         $kode = $prefix[$idPoli];
         $pola = $kode . '%';
-
-        // AMBIL NOMOR TERAKHIR
-        $stmt = mysqli_prepare($conn, "
-            SELECT NOMOR_ANTRIAN FROM antrian
-            WHERE ID_POLI = ?
-              AND TANGGAL_ANTRIAN = ?
-              AND NOMOR_ANTRIAN LIKE ?
-            ORDER BY CAST(SUBSTRING(NOMOR_ANTRIAN, 2) AS UNSIGNED) DESC
-            LIMIT 1
-        ");
-
-        mysqli_stmt_bind_param($stmt, "iss", $idPoli, $tanggalAntrian, $pola);
+        $stmt = mysqli_prepare($conn, 'SELECT NOMOR_ANTRIAN FROM antrian WHERE ID_POLI = ? AND TANGGAL_ANTRIAN = ? AND NOMOR_ANTRIAN LIKE ? ORDER BY CAST(SUBSTRING(NOMOR_ANTRIAN, 2) AS UNSIGNED) DESC LIMIT 1');
+        mysqli_stmt_bind_param($stmt, 'iss', $idPoli, $tanggalAntrian, $pola);
         mysqli_stmt_execute($stmt);
         $terakhir = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
         mysqli_stmt_close($stmt);
-
-        $angka = $terakhir
-            ? (int) substr($terakhir['NOMOR_ANTRIAN'], 1) + 1
-            : 1;
-
-        $nomorAntrian = $kode . str_pad($angka, 3, '0', STR_PAD_LEFT);
+        $angka = $terakhir ? (int)substr($terakhir['NOMOR_ANTRIAN'], 1) + 1 : 1;
+        $nomorAntrian = $kode . str_pad((string)$angka, 3, '0', STR_PAD_LEFT);
         $waktu = date('H:i:s');
         $idAkun = null;
 
-        // SIMPAN ANTREAN
-        $stmt = mysqli_prepare($conn, "
-            INSERT INTO antrian (
-                ID_AKUN, NO_RM, ID_POLI, NOMOR_ANTRIAN,
-                TANGGAL_ANTRIAN, WAKTU_AMBIL, STATUS_ANTRIAN
-            ) VALUES (?, ?, ?, ?, ?, ?, 'Menunggu')
-        ");
-
-        mysqli_stmt_bind_param(
-            $stmt, "isisss",
-            $idAkun, $noRM, $idPoli,
-            $nomorAntrian, $tanggalAntrian, $waktu
-        );
-
-        if (!mysqli_stmt_execute($stmt)) {
-            throw new Exception('Gagal membuat nomor antrean.');
-        }
-
+        $stmt = mysqli_prepare($conn, "INSERT INTO antrian (ID_AKUN, NO_RM, ID_POLI, NOMOR_ANTRIAN, TANGGAL_ANTRIAN, WAKTU_AMBIL, STATUS_ANTRIAN) VALUES (?, ?, ?, ?, ?, ?, 'Menunggu')");
+        mysqli_stmt_bind_param($stmt, 'isisss', $idAkun, $noRM, $idPoli, $nomorAntrian, $tanggalAntrian, $waktu);
+        mysqli_stmt_execute($stmt);
         $idAntrian = mysqli_insert_id($conn);
         mysqli_stmt_close($stmt);
 
-        // AMBIL NAMA PASIEN
-        $stmt = mysqli_prepare($conn,
-            "SELECT NAMA_PASIEN FROM pasien WHERE NO_RM = ?"
-        );
-        mysqli_stmt_bind_param($stmt, "s", $noRM);
-        mysqli_stmt_execute($stmt);
-        $dataPasien = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
-        mysqli_stmt_close($stmt);
-
         mysqli_commit($conn);
+        $transaksiAktif = false;
 
         $_SESSION['bukti_pendaftaran'] = [
-            'id' => $idAntrian,
-            'nama' => $dataPasien['NAMA_PASIEN'],
-            'rm' => $noRM,
-            'poli' => $poli['NAMA_POLI'],
-            'nomor' => $nomorAntrian,
+            'jenis' => 'baru',
+            'no_rm' => $noRM,
+            'nama' => $pasien['NAMA_PASIEN'],
+            'nik' => $pasien['NIK'],
+            'poli' => $poliDipilih['NAMA_POLI'],
+            'nomor_antrian' => $nomorAntrian,
             'tanggal' => $tanggalAntrian,
-            'waktu' => $waktu
+            'waktu' => date('H:i')
         ];
+        flashPendaftaran('success', 'Pendaftaran berhasil. Nomor antrean Anda: ' . $nomorAntrian);
 
-        flashPendaftaran('success', 'Pendaftaran berhasil. Nomor antrean: ' . $nomorAntrian);
-
-    } catch (Throwable $e) {
-
-        mysqli_rollback($conn);
-        flashPendaftaran('error', $e->getMessage());
-
+    } catch (Throwable $error) {
+        if ($transaksiAktif) mysqli_rollback($conn);
+        flashPendaftaran('error', $error->getMessage());
+        $_SESSION['old_pendaftaran'] = $_POST;
     } finally {
-
-        if ($lockDidapat && $lockNama !== '') {
-            $stmt = mysqli_prepare($conn, "SELECT RELEASE_LOCK(?)");
-            mysqli_stmt_bind_param($stmt, "s", $lockNama);
-            mysqli_stmt_execute($stmt);
-            mysqli_stmt_close($stmt);
+        foreach ([[$lockDidapat, $lockNama], [$lockRMDidapat, $lockRM]] as [$didapat, $namaLock]) {
+            if ($didapat && $namaLock !== '') {
+                try {
+                    $stmt = mysqli_prepare($conn, 'SELECT RELEASE_LOCK(?)');
+                    mysqli_stmt_bind_param($stmt, 's', $namaLock);
+                    mysqli_stmt_execute($stmt);
+                    mysqli_stmt_close($stmt);
+                } catch (Throwable $ignored) {}
+            }
         }
     }
-
-    redirect('pendaftaran-pasien.php');
+    header('Location: pendaftaran-pasien.php');
+    exit;
 }
 
-// DATA PASIEN
-$daftarPasien = mysqli_query($conn, "
-    SELECT NO_RM, NIK, NAMA_PASIEN
-    FROM pasien ORDER BY NAMA_PASIEN ASC
-");
-
-// DATA POLI
-$daftarPoli = mysqli_query($conn, "
-    SELECT ID_POLI, NAMA_POLI FROM poli ORDER BY ID_POLI ASC
-");
+/* =========================================================
+   DATA UNTUK TAMPILAN
+========================================================= */
 
 $flash = $_SESSION['flash_pendaftaran'] ?? null;
 unset($_SESSION['flash_pendaftaran']);
@@ -335,359 +219,293 @@ unset($_SESSION['flash_pendaftaran']);
 $bukti = $_SESSION['bukti_pendaftaran'] ?? null;
 unset($_SESSION['bukti_pendaftaran']);
 
+$old = $_SESSION['old_pendaftaran'] ?? [];
+unset($_SESSION['old_pendaftaran']);
+
+$totalPasien = 0;
+$resultTotal = mysqli_query($conn, 'SELECT COUNT(*) AS total FROM pasien');
+if ($resultTotal) {
+    $rowTotal = mysqli_fetch_assoc($resultTotal);
+    $totalPasien = (int) ($rowTotal['total'] ?? 0);
+}
+
 $page_title = 'Pendaftaran Pasien';
 require_once __DIR__ . '/../includes/header.php';
 require_once __DIR__ . '/../includes/sidebar.php';
 ?>
 
-<main class="w-full min-h-screen md:ml-20 md:mr-8 mt-8 p-5 md:p-8">
+<style>
+    .pendaftaran-page {
+        --primary: #2563eb;
+        --primary-dark: #1d4ed8;
+        color: #172033;
+    }
+    .pendaftaran-page .panel {
+        background: #fff;
+        border: 1px solid #e5eaf2;
+        border-radius: 20px;
+        box-shadow: 0 8px 28px rgba(15, 23, 42, .045);
+    }
+    .pendaftaran-page .field-label {
+        display: block;
+        margin-bottom: 8px;
+        color: #334155;
+        font-size: 13px;
+        font-weight: 650;
+    }
+    .pendaftaran-page .field-control {
+        width: 100%;
+        min-height: 46px;
+        border: 1px solid #dbe2ec;
+        border-radius: 11px;
+        background: #fff;
+        padding: 11px 13px;
+        color: #1e293b;
+        font-size: 14px;
+        outline: none;
+        transition: border-color .2s, box-shadow .2s;
+    }
+    .pendaftaran-page .field-control:focus {
+        border-color: #60a5fa;
+        box-shadow: 0 0 0 4px rgba(59, 130, 246, .12);
+    }
+    .pendaftaran-page .field-control::placeholder { color: #9aa6b6; }
+    .pendaftaran-page .field-hint { color: #94a3b8; font-size: 11px; margin-top: 6px; }
+    .pendaftaran-page .section-number {
+        display: inline-flex;
+        width: 38px;
+        height: 38px;
+        align-items: center;
+        justify-content: center;
+        border-radius: 12px;
+        background: #eff6ff;
+        color: #1d4ed8;
+        font-size: 13px;
+        font-weight: 800;
+    }
+    .pendaftaran-page .btn-primary {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        border-radius: 11px;
+        background: #2563eb;
+        padding: 12px 20px;
+        color: white;
+        font-size: 13px;
+        font-weight: 700;
+        transition: background .2s, transform .2s;
+    }
+    .pendaftaran-page .btn-primary:hover { background: #1d4ed8; transform: translateY(-1px); }
+    .pendaftaran-page .btn-secondary {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid #dbe2ec;
+        border-radius: 11px;
+        background: white;
+        padding: 12px 20px;
+        color: #475569;
+        font-size: 13px;
+        font-weight: 700;
+    }
+    @media print {
+        body * { visibility: hidden !important; }
+        #buktiCetak, #buktiCetak * { visibility: visible !important; }
+        #buktiCetak {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            border: 0 !important;
+            box-shadow: none !important;
+        }
+        .no-print { display: none !important; }
+    }
+</style>
 
-    <div class="mb-6">
-        <p class="text-sm text-slate-500">Manajemen Klinik</p>
-        <h1 class="text-2xl font-bold text-slate-800">Pendaftaran Pasien</h1>
-        <p class="mt-1 text-sm text-slate-500">
-            Daftarkan pasien baru atau pasien lama untuk mendapatkan nomor antrean.
+<main class="pendaftaran-page min-h-screen w-full min-w-0 overflow-x-clip bg-slate-50 px-4 py-6 sm:px-6 lg:px-7 md:ml-20 md:mr-8">
+    <div class="w-full min-w-0">
+
+        <div class="mb-7 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+                <div class="mb-2 inline-flex items-center gap-2 rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-700">
+                    <span class="h-2 w-2 rounded-full bg-blue-600"></span>
+                    MANAJEMEN KLINIK
+                </div>
+                <h1 class="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">Pendaftaran Pasien</h1>
+                <p class="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
+                    Daftarkan pasien baru, tentukan poli tujuan, lalu dapatkan nomor antrean otomatis.
+                </p>
+            </div>
+            <div class="rounded-2xl border border-slate-200 bg-white px-5 py-3 shadow-sm">
+                <p class="text-[10px] font-bold uppercase tracking-[.16em] text-slate-400">Tanggal hari ini</p>
+                <p class="mt-1 text-sm font-bold text-slate-700"><?= date('d F Y'); ?></p>
+                <p class="mt-1 text-xs text-slate-400"><?= date('H:i'); ?> WITA</p>
+            </div>
+        </div>
+
+        <?php if ($flash): ?>
+            <div class="mb-6 flex items-start gap-3 rounded-2xl border px-4 py-4 text-sm
+                <?= ($flash['type'] ?? '') === 'success'
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                    : 'border-rose-200 bg-rose-50 text-rose-800'; ?>">
+                <span class="text-lg font-black"><?= ($flash['type'] ?? '') === 'success' ? '✓' : '!'; ?></span>
+                <div class="font-semibold"><?= e($flash['message'] ?? 'Terjadi kesalahan.'); ?></div>
+            </div>
+        <?php endif; ?>
+
+        <?php if ($bukti): ?>
+            <section id="buktiCetak" class="panel mx-auto max-w-3xl overflow-hidden">
+                <div class="bg-gradient-to-r from-emerald-600 to-teal-600 px-6 py-8 text-center text-white sm:px-10">
+                    <div class="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-white/15 text-3xl font-black">✓</div>
+                    <h2 class="text-2xl font-extrabold">Pendaftaran dan Antrean Berhasil</h2>
+                    <p class="mt-2 text-sm text-emerald-50">Data pasien berhasil diproses dan nomor antrean sudah dibuat.</p>
+                </div>
+                <div class="p-6 sm:p-8">
+                    <div class="rounded-2xl border border-blue-100 bg-blue-50 px-5 py-7 text-center">
+                        <p class="text-xs font-extrabold uppercase tracking-[.2em] text-blue-600">Nomor Antrean</p>
+                        <p class="my-2 text-5xl font-black tracking-widest text-blue-800 sm:text-6xl"><?= e($bukti['nomor_antrian']); ?></p>
+                        <span class="rounded-full bg-white px-4 py-1.5 text-xs font-bold text-blue-700">Pasien Baru · No. RM <?= e($bukti['no_rm']); ?></span>
+                    </div>
+                    <div class="mt-7">
+                        <h3 class="mb-3 text-xs font-extrabold uppercase tracking-wider text-slate-400">Informasi Pasien</h3>
+                        <div class="divide-y divide-slate-100 rounded-xl border border-slate-100 px-4">
+                            <div class="flex justify-between gap-4 py-3 text-sm"><span class="text-slate-500">Nama Pasien</span><strong class="text-right text-slate-800"><?= e($bukti['nama']); ?></strong></div>
+                            <div class="flex justify-between gap-4 py-3 text-sm"><span class="text-slate-500">NIK</span><strong class="text-right text-slate-800"><?= e($bukti['nik']); ?></strong></div>
+                            <div class="flex justify-between gap-4 py-3 text-sm"><span class="text-slate-500">Poli Tujuan</span><strong class="text-right text-slate-800"><?= e($bukti['poli'] ?? '-'); ?></strong></div>
+                            <div class="flex justify-between gap-4 py-3 text-sm"><span class="text-slate-500">Tanggal Pendaftaran</span><strong class="text-right text-slate-800"><?= date('d-m-Y', strtotime($bukti['tanggal'])); ?></strong></div>
+                            <div class="flex justify-between gap-4 py-3 text-sm"><span class="text-slate-500">Waktu</span><strong class="text-right text-slate-800"><?= e($bukti['waktu']); ?> WITA</strong></div>
+                            <div class="flex justify-between gap-4 py-3 text-sm"><span class="text-slate-500">Status Antrean</span><strong class="text-right text-emerald-700">Menunggu</strong></div>
+                        </div>
+                    </div>
+                    <div class="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-800">
+                        <strong>Berhasil!</strong> Pasien sudah masuk ke daftar antrean dengan status <strong>Menunggu</strong>. Silakan buka halaman Antrian untuk memanggil pasien.
+                    </div>
+                    <div class="no-print mt-6 flex flex-col gap-3 border-t border-slate-100 pt-6 sm:flex-row">
+                        <button type="button" onclick="window.print()" class="btn-primary flex-1">Cetak Bukti</button>
+                        <a href="pendaftaran-pasien.php" class="btn-secondary flex-1">Kembali ke Pendaftaran</a>
+                    </div>
+                </div>
+            </section>
+
+        <?php else: ?>
+
+            <div class="mb-6">
+                <article class="panel flex items-center justify-between p-5 sm:max-w-md">
+                    <div>
+                        <p class="text-xs font-semibold text-slate-500">Total Pasien Terdaftar</p>
+                        <p class="mt-2 text-3xl font-extrabold tracking-tight text-slate-900"><?= number_format($totalPasien); ?></p>
+                        <p class="mt-1 text-xs text-slate-400">Jumlah data yang tersimpan pada database pasien</p>
+                    </div>
+                    <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-xl text-blue-700">♙</div>
+                </article>
+            </div>
+
+            <section class="panel w-full min-w-0 overflow-hidden">
+                <div class="border-b border-slate-100 px-6 py-6 sm:px-8">
+                    <div class="flex items-center gap-4">
+                        <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-2xl font-bold text-blue-700">＋</div>
+                        <div>
+                            <h2 class="text-lg font-extrabold text-slate-900">Formulir Identitas Pasien</h2>
+                            <p class="mt-1 text-sm text-slate-500">Lengkapi data berikut dengan benar dan sesuai identitas pasien.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <form method="POST" id="formPendaftaran" class="p-6 sm:p-8" autocomplete="off">
+                    <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_pendaftaran']); ?>">
+
+                    <div class="mb-7 rounded-xl border border-blue-100 bg-blue-50/70 p-4 text-xs leading-6 text-blue-800">
+                        Halaman ini digunakan untuk mendaftarkan pasien baru. Pasien yang sudah terdaftar dapat melanjutkan proses melalui halaman Kunjungan.
+                    </div>
+
+                    <section class="mb-8">
+                        <div class="mb-5 flex items-center gap-3 border-b border-slate-100 pb-4">
+                            <span class="section-number">01</span>
+                            <div><h3 class="font-extrabold text-slate-900">Jenis Pasien</h3><p class="mt-1 text-xs text-slate-400">Pilih sesuai status data pasien.</p></div>
+                        </div>
+                        <div class="rounded-xl border-2 border-blue-500 bg-blue-50 p-4">
+                            <strong class="text-sm text-slate-800">Pasien Baru</strong>
+                            <p class="mt-2 text-xs text-slate-500">Pendaftaran untuk pasien yang belum memiliki nomor rekam medis.</p>
+                        </div>
+                    </section>
+
+                    <section class="mb-8" id="bagianPasienBaru">
+                        <div class="mb-5 flex items-center gap-3 border-b border-slate-100 pb-4"><span class="section-number">02</span><div><h3 class="font-extrabold text-slate-900">Identitas Pasien Baru</h3><p class="mt-1 text-xs text-slate-400">Isi sesuai identitas resmi pasien.</p></div></div>
+                        <div class="grid gap-x-5 gap-y-5 sm:grid-cols-2">
+                            <div><label class="field-label" for="nik">Nomor Induk Kependudukan <span class="text-rose-500">*</span></label><input class="field-control" type="text" id="nik" name="nik" maxlength="16" minlength="16" pattern="[0-9]{16}" inputmode="numeric" placeholder="Masukkan 16 digit NIK" value="<?= e($old['nik'] ?? ''); ?>"><p class="field-hint">NIK harus terdiri dari 16 digit angka.</p></div>
+                            <div><label class="field-label" for="nama_pasien">Nama Lengkap Pasien <span class="text-rose-500">*</span></label><input class="field-control" type="text" id="nama_pasien" name="nama_pasien" maxlength="100" placeholder="Masukkan nama lengkap" value="<?= e($old['nama_pasien'] ?? ''); ?>"></div>
+                            <div><label class="field-label" for="jenis_kelamin">Jenis Kelamin <span class="text-rose-500">*</span></label><select class="field-control" id="jenis_kelamin" name="jenis_kelamin"><option value="">Pilih jenis kelamin</option><option value="L" <?= ($old['jenis_kelamin'] ?? '') === 'L' ? 'selected' : ''; ?>>Laki-laki</option><option value="P" <?= ($old['jenis_kelamin'] ?? '') === 'P' ? 'selected' : ''; ?>>Perempuan</option></select></div>
+                            <div><label class="field-label" for="tanggal_lahir">Tanggal Lahir <span class="text-rose-500">*</span></label><input class="field-control" type="date" id="tanggal_lahir" name="tanggal_lahir" max="<?= date('Y-m-d'); ?>" value="<?= e($old['tanggal_lahir'] ?? ''); ?>"></div>
+                            <div><label class="field-label" for="golongan_darah">Golongan Darah <span class="font-normal text-slate-400">(Opsional)</span></label><select class="field-control" id="golongan_darah" name="golongan_darah"><option value="">Belum diketahui</option><?php foreach (['A','B','AB','O'] as $gol): ?><option value="<?= $gol; ?>" <?= ($old['golongan_darah'] ?? '') === $gol ? 'selected' : ''; ?>><?= $gol; ?></option><?php endforeach; ?></select></div>
+                            <div><label class="field-label" for="no_bpjs">Nomor BPJS <span class="font-normal text-slate-400">(Opsional)</span></label><input class="field-control" type="text" id="no_bpjs" name="no_bpjs" maxlength="13" minlength="13" pattern="[0-9]{13}" inputmode="numeric" placeholder="Masukkan 13 digit nomor BPJS" value="<?= e($old['no_bpjs'] ?? ''); ?>"><p class="field-hint">Kosongkan jika tidak menggunakan BPJS.</p></div>
+                            <div class="sm:col-span-2"><label class="field-label" for="alamat">Alamat Lengkap <span class="text-rose-500">*</span></label><textarea class="field-control resize-y" id="alamat" name="alamat" rows="3" maxlength="255" placeholder="Masukkan alamat lengkap pasien"><?= e($old['alamat'] ?? ''); ?></textarea></div>
+                        </div>
+                    </section>
+
+                    <section class="mb-8">
+                        <div class="mb-5 flex items-center gap-3 border-b border-slate-100 pb-4"><span class="section-number">03</span><div><h3 class="font-extrabold text-slate-900">Poli Tujuan</h3><p class="mt-1 text-xs text-slate-400">Pilih poli yang ingin dituju pasien.</p></div></div>
+                        <label class="field-label" for="id_poli">Pilih Poli <span class="text-rose-500">*</span></label>
+                        <select class="field-control" id="id_poli" name="id_poli" required>
+                            <option value="">-- Pilih poli tujuan --</option>
+                            <?php foreach ($daftarPoli as $poli): ?>
+                                <option value="<?= (int)$poli['ID_POLI']; ?>" <?= (string)($old['id_poli'] ?? '') === (string)$poli['ID_POLI'] ? 'selected' : ''; ?>><?= e($poli['NAMA_POLI']); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                        <p class="field-hint">Setelah pendaftaran disimpan, nomor antrean akan dibuat otomatis sesuai poli yang dipilih.</p>
+                    </section>
+
+                    <div class="flex flex-col-reverse justify-end gap-3 border-t border-slate-100 pt-6 sm:flex-row">
+                        <button type="reset" id="btnReset" class="btn-secondary">Reset Formulir</button>
+                        <button type="submit" id="btnSimpan" class="btn-primary">
+                            <span id="teksTombolSimpan">Simpan Pendaftaran</span>
+                            <span aria-hidden="true">→</span>
+                        </button>
+                    </div>
+                </form>
+            </section>
+        <?php endif; ?>
+
+        <p class="mt-6 text-center text-xs text-slate-400">
+            Sistem Informasi Klinik Rawat Jalan Sentosa
         </p>
     </div>
-
-    <?php if ($flash): ?>
-        <div class="mb-5 rounded-lg p-4 text-sm font-medium
-            <?= $flash['type'] === 'success'
-                ? 'bg-green-100 text-green-700'
-                : 'bg-red-100 text-red-700'; ?>">
-            <?= e($flash['message']); ?>
-        </div>
-    <?php endif; ?>
-
-    <?php if ($bukti): ?>
-
-        <div class="mx-auto max-w-xl rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-
-            <div class="mb-5 text-center">
-                <div class="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-green-100 text-2xl text-green-600">✓</div>
-                <h2 class="text-xl font-bold text-slate-800">Pendaftaran Berhasil</h2>
-                <p class="text-sm text-slate-500">Simpan bukti pendaftaran berikut.</p>
-            </div>
-
-            <div class="rounded-xl bg-blue-50 p-5 text-center">
-                <p class="text-sm font-medium text-blue-700">Nomor Antrean</p>
-                <h2 class="my-2 text-5xl font-extrabold tracking-wider text-blue-700">
-                    <?= e($bukti['nomor']); ?>
-                </h2>
-                <p class="text-sm text-blue-700"><?= e($bukti['poli']); ?></p>
-            </div>
-
-            <div class="my-5 space-y-3 text-sm">
-                <div class="flex justify-between gap-3">
-                    <span class="text-slate-500">Nama Pasien</span>
-                    <strong><?= e($bukti['nama']); ?></strong>
-                </div>
-                <div class="flex justify-between gap-3">
-                    <span class="text-slate-500">No. Rekam Medis</span>
-                    <strong><?= e($bukti['rm']); ?></strong>
-                </div>
-                <div class="flex justify-between gap-3">
-                    <span class="text-slate-500">Tanggal</span>
-                    <strong><?= date('d-m-Y', strtotime($bukti['tanggal'])); ?></strong>
-                </div>
-                <div class="flex justify-between gap-3">
-                    <span class="text-slate-500">Waktu</span>
-                    <strong><?= date('H:i', strtotime($bukti['waktu'])); ?> WITA</strong>
-                </div>
-                <div class="flex justify-between gap-3">
-                    <span class="text-slate-500">Status</span>
-                    <span class="rounded-full bg-yellow-100 px-3 py-1 text-xs font-semibold text-yellow-700">Menunggu</span>
-                </div>
-            </div>
-
-            <div class="flex flex-col gap-2 border-t pt-5 sm:flex-row">
-                <button onclick="window.print()"
-                    class="flex-1 rounded-lg bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700">
-                    Cetak Bukti
-                </button>
-                <a href="pendaftaran-pasien.php"
-                    class="flex-1 rounded-lg border border-slate-300 px-4 py-3 text-center text-sm font-semibold text-slate-700">
-                    Pendaftaran Baru
-                </a>
-            </div>
-
-        </div>
-
-    <?php else: ?>
-
-        <div class="mx-auto max-w-4xl rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-
-            <form method="POST" id="formPendaftaran">
-
-                <input type="hidden" name="csrf_token"
-                    value="<?= e($_SESSION['csrf_pendaftaran']); ?>">
-
-                <div class="mb-6">
-                    <h2 class="text-lg font-bold text-slate-800">Informasi Pendaftaran</h2>
-                    <p class="text-sm text-slate-500">Pilih jenis pasien terlebih dahulu.</p>
-                </div>
-
-                <div class="mb-6 grid gap-4 sm:grid-cols-2">
-
-                    <label class="cursor-pointer rounded-xl border border-slate-200 p-5 hover:border-blue-500">
-                        <input type="radio" name="jenis_pasien" value="baru" checked onchange="ubahJenisPasien()">
-                        <span class="ml-2 font-semibold text-slate-800">Pasien Baru</span>
-                        <p class="mt-2 text-sm text-slate-500">Pasien yang belum memiliki nomor rekam medis.</p>
-                    </label>
-
-                    <label class="cursor-pointer rounded-xl border border-slate-200 p-5 hover:border-blue-500">
-                        <input type="radio" name="jenis_pasien" value="lama" onchange="ubahJenisPasien()">
-                        <span class="ml-2 font-semibold text-slate-800">Pasien Lama</span>
-                        <p class="mt-2 text-sm text-slate-500">Pasien yang sudah terdaftar sebelumnya.</p>
-                    </label>
-
-                </div>
-
-                <!-- PASIEN BARU -->
-                <div id="formPasienBaru">
-
-                    <div class="mb-4 border-b pb-3">
-                        <h3 class="font-bold text-slate-800">Identitas Pasien Baru</h3>
-                        <p class="text-sm text-slate-500">Nomor rekam medis dibuat otomatis.</p>
-                    </div>
-
-                    <div class="grid gap-4 sm:grid-cols-2">
-
-                        <div>
-                            <label class="mb-1 block text-sm font-medium">NIK</label>
-                            <input type="text" name="nik" maxlength="16" pattern="[0-9]{16}" inputmode="numeric" required
-                                class="w-full rounded-lg border border-slate-300 px-4 py-3">
-                        </div>
-
-                        <div>
-                            <label class="mb-1 block text-sm font-medium">Nama Pasien</label>
-                            <input type="text" name="nama_pasien" maxlength="100" required
-                                class="w-full rounded-lg border border-slate-300 px-4 py-3">
-                        </div>
-
-                        <div>
-                            <label class="mb-1 block text-sm font-medium">Jenis Kelamin</label>
-                            <select name="jenis_kelamin" required class="w-full rounded-lg border border-slate-300 px-4 py-3">
-                                <option value="">Pilih jenis kelamin</option>
-                                <option value="L">Laki-laki</option>
-                                <option value="P">Perempuan</option>
-                            </select>
-                        </div>
-
-                        <div>
-                            <label class="mb-1 block text-sm font-medium">Tanggal Lahir</label>
-                            <input type="date" name="tanggal_lahir" max="<?= date('Y-m-d'); ?>" required
-                                class="w-full rounded-lg border border-slate-300 px-4 py-3">
-                        </div>
-
-                        <div>
-                            <label class="mb-1 block text-sm font-medium">Golongan Darah</label>
-                            <select name="golongan_darah" class="w-full rounded-lg border border-slate-300 px-4 py-3">
-                                <option value="">Belum diketahui</option>
-                                <option value="A">A</option>
-                                <option value="B">B</option>
-                                <option value="AB">AB</option>
-                                <option value="O">O</option>
-                            </select>
-                        </div>
-
-                        <div>
-                            <label class="mb-1 block text-sm font-medium">Nomor BPJS</label>
-                            <input type="text" name="no_bpjs" maxlength="13" pattern="[0-9]{13}" inputmode="numeric"
-                                placeholder="Opsional"
-                                class="w-full rounded-lg border border-slate-300 px-4 py-3">
-                        </div>
-
-                        <div class="sm:col-span-2">
-                            <label class="mb-1 block text-sm font-medium">Alamat</label>
-                            <textarea name="alamat" rows="3" maxlength="255" required
-                                class="w-full rounded-lg border border-slate-300 px-4 py-3"></textarea>
-                        </div>
-
-                    </div>
-                </div>
-
-                <!-- PASIEN LAMA -->
-                <div id="formPasienLama" class="hidden">
-
-                    <div class="mb-4 border-b pb-3">
-                        <h3 class="font-bold text-slate-800">Cari Pasien Terdaftar</h3>
-                        <p class="text-sm text-slate-500">Cari menggunakan No. RM, NIK, atau nama.</p>
-                    </div>
-
-                    <input type="search" id="cariPasien"
-                        placeholder="Ketik No. RM, NIK, atau nama pasien..."
-                        oninput="filterPasien()"
-                        class="mb-3 w-full rounded-lg border border-slate-300 px-4 py-3">
-
-                    <select name="no_rm" id="pilihPasien" disabled
-                        class="w-full rounded-lg border border-slate-300 px-4 py-3">
-                        <option value="">Pilih pasien</option>
-
-                        <?php while ($p = mysqli_fetch_assoc($daftarPasien)): ?>
-                            <option value="<?= e($p['NO_RM']); ?>"
-                                data-cari="<?= e(strtolower($p['NO_RM'] . ' ' . $p['NIK'] . ' ' . $p['NAMA_PASIEN'])); ?>">
-                                <?= e($p['NO_RM']); ?> - <?= e($p['NAMA_PASIEN']); ?> - <?= e($p['NIK']); ?>
-                            </option>
-                        <?php endwhile; ?>
-
-                    </select>
-
-                    <p id="infoPasien" class="mt-2 text-xs text-slate-500">
-                        Pilih pasien yang sudah terdaftar.
-                    </p>
-
-                </div>
-
-                <!-- POLI -->
-                <div class="mt-8 border-t pt-6">
-
-                    <h3 class="mb-4 font-bold text-slate-800">Tujuan Pemeriksaan</h3>
-
-                    <label class="mb-1 block text-sm font-medium">Pilih Poli</label>
-
-                    <select name="id_poli" required class="w-full rounded-lg border border-slate-300 px-4 py-3">
-                        <option value="">Pilih poli tujuan</option>
-
-                        <?php while ($poli = mysqli_fetch_assoc($daftarPoli)): ?>
-                            <option value="<?= (int) $poli['ID_POLI']; ?>">
-                                <?= e($poli['NAMA_POLI']); ?>
-                            </option>
-                        <?php endwhile; ?>
-
-                    </select>
-
-                    <p class="mt-2 text-xs text-slate-500">
-                        Nomor antrean dibuat otomatis sesuai poli dan tanggal pendaftaran.
-                    </p>
-
-                </div>
-
-                <div class="mt-8 flex flex-col justify-end gap-3 border-t pt-5 sm:flex-row">
-
-                    <button type="reset" onclick="setTimeout(ubahJenisPasien, 0)"
-                        class="rounded-lg border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-600">
-                        Reset
-                    </button>
-
-                    <button type="submit"
-                        class="rounded-lg bg-blue-600 px-6 py-3 text-sm font-semibold text-white hover:bg-blue-700">
-                        Daftarkan & Buat Antrean
-                    </button>
-
-                </div>
-
-            </form>
-
-        </div>
-
-    <?php endif; ?>
-
 </main>
 
 <script>
-function ubahJenisPasien() {
-
-    const jenis = document.querySelector(
-        'input[name="jenis_pasien"]:checked'
-    ).value;
-
-    const baru = document.getElementById('formPasienBaru');
-    const lama = document.getElementById('formPasienLama');
-
-    const formBaru = baru.querySelectorAll('input, select, textarea');
-    const pilihPasien = document.getElementById('pilihPasien');
-
-    if (jenis === 'baru') {
-
-        baru.classList.remove('hidden');
-        lama.classList.add('hidden');
-
-        formBaru.forEach(input => input.disabled = false);
-
-        pilihPasien.disabled = true;
-        pilihPasien.required = false;
-
-    } else {
-
-        baru.classList.add('hidden');
-        lama.classList.remove('hidden');
-
-        formBaru.forEach(input => input.disabled = true);
-
-        pilihPasien.disabled = false;
-        pilihPasien.required = true;
-    }
-}
-
-function filterPasien() {
-
-    const keyword = document.getElementById('cariPasien').value.toLowerCase();
-    const select = document.getElementById('pilihPasien');
-
-    Array.from(select.options).forEach((option, index) => {
-        if (index === 0) return;
-
-        option.hidden = !(option.dataset.cari || '').includes(keyword);
+document.addEventListener('DOMContentLoaded', function () {
+    ['nik', 'no_bpjs'].forEach(id => {
+        document.getElementById(id).addEventListener('input', function () {
+            this.value = this.value.replace(/\D/g, '');
+        });
     });
 
-    if (select.selectedOptions[0]?.hidden) {
-        select.value = '';
-    }
+    document.getElementById('formPendaftaran').addEventListener('submit', function (event) {
+        if (!this.checkValidity()) {
+            event.preventDefault();
+            this.reportValidity();
+            return;
+        }
 
-    document.getElementById('infoPasien').textContent =
-        keyword === ''
-            ? 'Pilih pasien yang sudah terdaftar.'
-            : 'Pilih pasien yang sesuai dengan hasil pencarian.';
-}
+        if (document.getElementById('nik').value.length !== 16) {
+            event.preventDefault();
+            alert('NIK harus terdiri dari 16 digit.');
+            return;
+        }
 
-document.addEventListener('DOMContentLoaded', function() {
+        const bpjs = document.getElementById('no_bpjs');
+        if (bpjs.value !== '' && bpjs.value.length !== 13) {
+            event.preventDefault();
+            alert('Nomor BPJS harus terdiri dari 13 digit.');
+            return;
+        }
 
-    ubahJenisPasien();
-
-    const form = document.getElementById('formPendaftaran');
-
-    if (form) {
-        form.addEventListener('submit', function(event) {
-
-            const jenis = document.querySelector(
-                'input[name="jenis_pasien"]:checked'
-            ).value;
-
-            if (jenis === 'lama' &&
-                !document.getElementById('pilihPasien').value) {
-
-                event.preventDefault();
-                alert('Silakan pilih pasien terlebih dahulu.');
-            }
-        });
-    }
+        const tombol = document.getElementById('btnSimpan');
+        tombol.disabled = true;
+        tombol.classList.add('opacity-70', 'cursor-not-allowed');
+    });
 });
 </script>
 
-<style>
-@media print {
-    body * {
-        visibility: hidden;
-    }
-
-    main, main * {
-        visibility: visible;
-    }
-
-    main {
-        position: absolute;
-        left: 0;
-        top: 0;
-        width: 100%;
-        margin: 0 !important;
-        padding: 20px !important;
-    }
-
-    button, a {
-        display: none !important;
-    }
-}
-</style>
-
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>
+
