@@ -15,8 +15,9 @@ if (empty($_SESSION['csrf_antrian'])) {
 }
 
 // Penyimpanan jumlah pemanggilan sementara
-if (!isset($_SESSION['jumlah_panggilan'])) {
+if (isset($_GET['reset_panggilan'])) {
     $_SESSION['jumlah_panggilan'] = [];
+    redirect('antrian.php');
 }
 
 // Urutan pasien yang dipanggil kembali
@@ -93,9 +94,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $_SESSION['jumlah_panggilan'][$idAntrian] = $jumlah;
 
-        $teksSuara = "Nomor antrian "
+        $teksSuara = "Nomor antrean "
             . $pasien['NOMOR_ANTRIAN']
-            . ", atas nama "
+            . ", "
             . $pasien['NAMA_PASIEN']
             . ", silakan menuju "
             . $pasien['NAMA_POLI'];
@@ -112,8 +113,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Aksi konfirmasi pasien hadir
     } elseif ($aksi === 'hadir') {
 
-        if ($statusLama !== 'Dipanggil') {
-            set_flash('error', 'Pasien belum dalam status dipanggil.');
+        if (!in_array($statusLama, ['Dipanggil', 'Terlewat'], true)) {
+            set_flash('error', 'Pasien tidak dapat dikonfirmasi hadir pada status ini.');
             redirect('antrian.php');
         }
 
@@ -128,9 +129,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect('antrian.php');
         }
 
-        $teksSuara = "Panggilan kembali. Nomor antrian "
+        $teksSuara = "Panggilan kembali. Nomor antrean "
             . $pasien['NOMOR_ANTRIAN']
-            . ", atas nama "
+            . ", "
             . $pasien['NAMA_PASIEN']
             . ", silakan menuju "
             . $pasien['NAMA_POLI'];
@@ -174,7 +175,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     mysqli_stmt_execute($stmtUpdate);
 
-    if (mysqli_stmt_affected_rows($stmtUpdate) > 0) {
+if (
+    mysqli_stmt_affected_rows($stmtUpdate) > 0 ||
+    (
+        $aksi === 'panggil' &&
+        $statusLama === 'Dipanggil' &&
+        $statusBaru === 'Dipanggil'
+    )
+) {
 
         $_SESSION['flash'] = [
             'type' => 'success',
@@ -226,6 +234,7 @@ function hitungAntrian($conn, $tanggal, $status = null)
 $totalAntrian = hitungAntrian($conn, $tanggalHariIni);
 $totalMenunggu = hitungAntrian($conn, $tanggalHariIni, 'Menunggu');
 $totalDipanggil = hitungAntrian($conn, $tanggalHariIni, 'Dipanggil');
+$totalHadir = hitungAntrian($conn, $tanggalHariIni, 'Hadir');
 $totalTerlewat = hitungAntrian($conn, $tanggalHariIni, 'Terlewat');
 
 // Mengambil urutan pasien yang dipanggil kembali
@@ -251,7 +260,7 @@ $sqlAktif = "
     JOIN pasien p ON a.NO_RM = p.NO_RM
     JOIN poli po ON a.ID_POLI = po.ID_POLI
     WHERE a.TANGGAL_ANTRIAN = ?
-    AND a.STATUS_ANTRIAN IN ('Menunggu', 'Dipanggil', 'Hadir')
+    AND a.STATUS_ANTRIAN IN ('Menunggu', 'Dipanggil')
 ";
 
 if (!empty($urutanKembali)) {
@@ -271,6 +280,27 @@ $stmtAktif = mysqli_prepare($conn, $sqlAktif);
 mysqli_stmt_bind_param($stmtAktif, "s", $tanggalHariIni);
 mysqli_stmt_execute($stmtAktif);
 $queryAktif = mysqli_stmt_get_result($stmtAktif);
+
+// Mengambil daftar pasien yang sudah hadir
+$stmtHadir = mysqli_prepare($conn, "
+    SELECT
+        a.ID_ANTRIAN,
+        a.NOMOR_ANTRIAN,
+        a.WAKTU_AMBIL,
+        a.STATUS_ANTRIAN,
+        p.NAMA_PASIEN,
+        po.NAMA_POLI
+    FROM antrian a
+    JOIN pasien p ON a.NO_RM = p.NO_RM
+    JOIN poli po ON a.ID_POLI = po.ID_POLI
+    WHERE a.TANGGAL_ANTRIAN = ?
+    AND a.STATUS_ANTRIAN = 'Hadir'
+    ORDER BY a.WAKTU_AMBIL ASC
+");
+
+mysqli_stmt_bind_param($stmtHadir, "s", $tanggalHariIni);
+mysqli_stmt_execute($stmtHadir);
+$queryHadir = mysqli_stmt_get_result($stmtHadir);
 
 // Mengambil daftar antrean terlewat
 $stmtTerlewat = mysqli_prepare($conn, "
@@ -325,7 +355,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
     <?php endif; ?>
 
     <!-- Statistik Antrean -->
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-6">
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5 mb-6">
 
         <div class="rounded-xl bg-white border border-slate-200 p-5 shadow-sm">
             <p class="text-sm text-slate-500">Total Antrean</p>
@@ -345,6 +375,13 @@ require_once __DIR__ . '/../includes/sidebar.php';
             <p class="text-sm text-slate-500">Sedang Dipanggil</p>
             <h2 class="mt-2 text-3xl font-bold text-blue-600">
                 <?= e($totalDipanggil); ?>
+            </h2>
+        </div>
+
+        <div class="rounded-xl bg-white border border-slate-200 p-5 shadow-sm">
+            <p class="text-sm text-slate-500">Pasien Hadir</p>
+            <h2 class="mt-2 text-3xl font-bold text-green-600">
+                <?= e($totalHadir); ?>
             </h2>
         </div>
 
@@ -503,6 +540,57 @@ require_once __DIR__ . '/../includes/sidebar.php';
         </div>
     </div>
 
+    <!-- Daftar Pasien Hadir -->
+    <div class="rounded-xl border border-green-200 bg-white shadow-sm mb-8">
+
+        <div class="border-b border-green-100 bg-green-50 p-5">
+            <h2 class="text-lg font-bold text-green-700">
+                Daftar Pasien Hadir
+            </h2>
+            <p class="text-sm text-green-600">
+                Pasien yang sudah dikonfirmasi hadir dan siap menunggu pemeriksaan.
+            </p>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+                <thead class="bg-slate-50 text-slate-600">
+                    <tr>
+                        <th class="px-5 py-4">No.</th>
+                        <th class="px-5 py-4">Nomor Antrean</th>
+                        <th class="px-5 py-4">Nama Pasien</th>
+                        <th class="px-5 py-4">Poli</th>
+                        <th class="px-5 py-4">Waktu Ambil</th>
+                        <th class="px-5 py-4">Status</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    <?php if ($queryHadir && mysqli_num_rows($queryHadir) > 0): ?>
+                        <?php $noHadir = 1; ?>
+                        <?php while ($row = mysqli_fetch_assoc($queryHadir)): ?>
+                            <tr class="hover:bg-green-50">
+                                <td class="px-5 py-4 text-slate-500"><?= $noHadir++; ?></td>
+                                <td class="px-5 py-4 font-semibold text-slate-800"><?= e($row['NOMOR_ANTRIAN']); ?></td>
+                                <td class="px-5 py-4 text-slate-700"><?= e($row['NAMA_PASIEN']); ?></td>
+                                <td class="px-5 py-4 text-slate-700"><?= e($row['NAMA_POLI']); ?></td>
+                                <td class="px-5 py-4 text-slate-600"><?= e($row['WAKTU_AMBIL']); ?></td>
+                                <td class="px-5 py-4">
+                                    <span class="rounded-full bg-green-100 px-3 py-1 text-xs font-semibold text-green-700">Hadir</span>
+                                </td>
+                            </tr>
+                        <?php endwhile; ?>
+                    <?php else: ?>
+                        <tr>
+                            <td colspan="6" class="px-5 py-8 text-center text-slate-500">
+                                Belum ada pasien yang dikonfirmasi hadir.
+                            </td>
+                        </tr>
+                    <?php endif; ?>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
     <!-- Daftar Antrean Terlewat -->
     <div class="rounded-xl border border-red-200 bg-white shadow-sm">
 
@@ -579,6 +667,19 @@ require_once __DIR__ . '/../includes/sidebar.php';
                                             Panggil Kembali
                                         </button>
                                     </form>
+
+                                    <form method="POST" class="inline">
+                                        <input type="hidden" name="csrf_token"
+                                            value="<?= e($_SESSION['csrf_antrian']); ?>">
+                                        <input type="hidden" name="id_antrian"
+                                            value="<?= e($row['ID_ANTRIAN']); ?>">
+                                        <input type="hidden" name="aksi" value="hadir">
+
+                                        <button type="submit"
+                                            class="rounded-lg bg-green-600 px-3 py-2 text-xs font-semibold text-white hover:bg-green-700">
+                                            ✓ Tandai Hadir
+                                        </button>
+                                    </form>
                                 </td>
 
                             </tr>
@@ -642,6 +743,7 @@ if (teksPengumuman) {
 
 <?php
 mysqli_stmt_close($stmtAktif);
+mysqli_stmt_close($stmtHadir);
 mysqli_stmt_close($stmtTerlewat);
 require_once __DIR__ . '/../includes/footer.php';
 ?>
