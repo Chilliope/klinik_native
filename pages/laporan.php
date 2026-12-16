@@ -3,7 +3,7 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 require_once __DIR__ . '/../includes/auth.php';
-require_login();
+require_role(['kasir']);
 
 date_default_timezone_set('Asia/Makassar');
 
