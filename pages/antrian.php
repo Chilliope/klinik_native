@@ -100,7 +100,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($aksi === 'panggil') {
 
         if (!in_array($statusLama, ['Menunggu', 'Dipanggil'], true)) {
-            set_flash('error', 'Pasien tidak dapat dipanggil pada status ini.');
+            set_flash('error', 'pasien tidak dapat dipanggil pada status ini.');
             redirect('antrian.php');
         }
 
@@ -118,10 +118,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($jumlah >= 3) {
             $statusBaru = 'Terlewat';
-            $pesan = 'Pasien telah dipindahkan ke daftar antrean terlewat setelah 3 kali pemanggilan.';
+            $pesan = 'pasien telah dipindahkan ke daftar antrean terlewat setelah 3 kali pemanggilan.';
         } else {
             $statusBaru = 'Dipanggil';
-            $pesan = 'Pasien berhasil dipanggil. Pemanggilan ke-'
+            $pesan = 'pasien berhasil dipanggil. Pemanggilan ke-'
                 . $jumlah . ' dari 3 kali.';
         }
 
@@ -129,7 +129,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($aksi === 'hadir') {
 
         if (!in_array($statusLama, ['Dipanggil', 'Terlewat'], true)) {
-            set_flash('error', 'Pasien tidak dapat dikonfirmasi hadir pada status ini.');
+            set_flash('error', 'pasien tidak dapat dikonfirmasi hadir pada status ini.');
             redirect('antrian.php');
         }
 
@@ -140,7 +140,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($aksi === 'panggil_kembali') {
 
         if ($statusLama !== 'Terlewat') {
-            set_flash('error', 'Pasien tidak ditemukan dalam daftar terlewat.');
+            set_flash('error', 'pasien tidak ditemukan dalam daftar terlewat.');
             redirect('antrian.php');
         }
 
@@ -344,7 +344,7 @@ $queryTerlewat = mysqli_stmt_get_result($stmtTerlewat);
 // Mengambil notifikasi
 $flash = get_flash();
 
-$page_title = 'Manajemen Antrian';
+$page_title = 'Manajemen antrian';
 require_once __DIR__ . '/../includes/header.php';
 require_once __DIR__ . '/../includes/sidebar.php';
 ?>
@@ -355,7 +355,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
     <div class="mb-6">
         <p class="text-sm text-slate-500">Manajemen Klinik</p>
         <h1 class="text-2xl font-bold text-slate-800">
-            Manajemen Antrian
+            Manajemen antrian
         </h1>
         <p class="text-sm text-slate-500 mt-1">
             Kelola dan pantau antrean pasien hari ini.
@@ -397,7 +397,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
         </div>
 
         <div class="rounded-xl bg-white border border-slate-200 p-5 shadow-sm">
-            <p class="text-sm text-slate-500">Pasien Hadir</p>
+            <p class="text-sm text-slate-500">pasien Hadir</p>
             <h2 class="mt-2 text-3xl font-bold text-green-600">
                 <?= e($totalHadir); ?>
             </h2>
@@ -431,8 +431,8 @@ require_once __DIR__ . '/../includes/sidebar.php';
                     <tr>
                         <th class="px-5 py-4">No.</th>
                         <th class="px-5 py-4">Nomor Antrean</th>
-                        <th class="px-5 py-4">Nama Pasien</th>
-                        <th class="px-5 py-4">Poli</th>
+                        <th class="px-5 py-4">Nama pasien</th>
+                        <th class="px-5 py-4">poli</th>
                         <th class="px-5 py-4">Waktu Ambil</th>
                         <th class="px-5 py-4">Status</th>
                         <th class="px-5 py-4">Pemanggilan</th>
@@ -524,7 +524,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
 
                                                 <button type="submit"
                                                     class="rounded-lg bg-green-600 px-3 py-2 text-xs font-semibold text-white hover:bg-green-700">
-                                                    Pasien Hadir
+                                                    pasien Hadir
                                                 </button>
                                             </form>
 
@@ -559,15 +559,15 @@ require_once __DIR__ . '/../includes/sidebar.php';
         </div>
     </div>
 
-    <!-- Daftar Pasien Hadir -->
+    <!-- Daftar pasien Hadir -->
     <div class="rounded-xl border border-green-200 bg-white shadow-sm mb-8">
 
         <div class="border-b border-green-100 bg-green-50 p-5">
             <h2 class="text-lg font-bold text-green-700">
-                Daftar Pasien Hadir
+                Daftar pasien Hadir
             </h2>
             <p class="text-sm text-green-600">
-                Pasien yang sudah dikonfirmasi hadir dan siap menunggu pemeriksaan.
+                pasien yang sudah dikonfirmasi hadir dan siap menunggu pemeriksaan.
             </p>
         </div>
 
@@ -577,8 +577,8 @@ require_once __DIR__ . '/../includes/sidebar.php';
                     <tr>
                         <th class="px-5 py-4">No.</th>
                         <th class="px-5 py-4">Nomor Antrean</th>
-                        <th class="px-5 py-4">Nama Pasien</th>
-                        <th class="px-5 py-4">Poli</th>
+                        <th class="px-5 py-4">Nama pasien</th>
+                        <th class="px-5 py-4">poli</th>
                         <th class="px-5 py-4">Waktu Ambil</th>
                         <th class="px-5 py-4">Status</th>
                     </tr>
@@ -621,7 +621,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
                 Daftar Antrean Terlewat
             </h2>
             <p class="text-sm text-red-600">
-                Pasien yang belum merespons setelah 3 kali pemanggilan.
+                pasien yang belum merespons setelah 3 kali pemanggilan.
             </p>
         </div>
 
@@ -632,8 +632,8 @@ require_once __DIR__ . '/../includes/sidebar.php';
                     <tr>
                         <th class="px-5 py-4">No.</th>
                         <th class="px-5 py-4">Nomor Antrean</th>
-                        <th class="px-5 py-4">Nama Pasien</th>
-                        <th class="px-5 py-4">Poli</th>
+                        <th class="px-5 py-4">Nama pasien</th>
+                        <th class="px-5 py-4">poli</th>
                         <th class="px-5 py-4">Waktu Ambil</th>
                         <th class="px-5 py-4">Status</th>
                         <th class="px-5 py-4">Aksi</th>
