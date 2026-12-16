@@ -1,6 +1,6 @@
 <?php
 /*
- * Autentikasi dan otorisasi berbasis nama role dari tabel ROLE.
+ * Autentikasi dan otorisasi berbasis nama role dari tabel role.
  */
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/functions.php';
@@ -13,7 +13,7 @@ function get_current_role_name() {
 
     global $conn;
     $role_id = (int) $_SESSION['id_role'];
-    $stmt = mysqli_prepare($conn, 'SELECT NAMA_ROLE FROM ROLE WHERE ID_ROLE = ? LIMIT 1');
+    $stmt = mysqli_prepare($conn, 'SELECT NAMA_ROLE FROM role WHERE ID_ROLE = ? LIMIT 1');
     if (!$stmt) {
         return null;
     }
@@ -56,7 +56,7 @@ function require_role($allowed_roles) {
         http_response_code(403);
         $page_title = 'Akses Ditolak';
         require_once __DIR__ . '/header.php';
-        echo '<main class="flex-1 p-8"><div class="mx-auto max-w-xl rounded-xl border border-rose-200 bg-white p-8 text-center shadow-sm"><h1 class="text-xl font-bold text-rose-700">403 - Akses Ditolak</h1><p class="mt-2 text-sm text-slate-600">Akun Anda tidak memiliki izin untuk membuka halaman ini.</p><a href="' . e(BASE_URL . 'dashboard.php') . '" class="mt-5 inline-block rounded-lg bg-teal-700 px-4 py-2 text-white">Kembali ke Dashboard</a></div></main>';
+        echo '<main class="flex-1 p-8"><div class="mx-auto max-w-xl rounded-xl border border-rose-200 bg-white p-8 text-center shadow-sm"><h1 class="text-xl font-bold text-rose-700">403 - Akses Ditolak</h1><p class="mt-2 text-sm text-slate-600">akun Anda tidak memiliki izin untuk membuka halaman ini.</p><a href="' . e(BASE_URL . 'dashboard.php') . '" class="mt-5 inline-block rounded-lg bg-teal-700 px-4 py-2 text-white">Kembali ke Dashboard</a></div></main>';
         require_once __DIR__ . '/footer.php';
         exit;
     }
