@@ -10,6 +10,7 @@ $menu_items = [
     ['label' => 'Obat & Resep', 'url' => 'pages/obat.php', 'roles' => ['dokter']],
     ['label' => 'Pembayaran', 'url' => 'pages/pembayaran.php', 'roles' => ['kasir']],
     ['label' => 'Laporan', 'url' => 'pages/laporan.php', 'roles' => ['kasir']],
+    ['label' => 'Akun', 'url' => 'pages/akun.php', 'roles' => ['administrator']],
 ];
 
 $visible_menu_items = [];
