@@ -6,40 +6,40 @@
 
 SET FOREIGN_KEY_CHECKS=0;
 
-drop table if exists AKUN;
+drop table if exists akun;
 
-drop table if exists ANTRIAN;
+drop table if exists antrian;
 
-drop table if exists DOKTER;
+drop table if exists dokter;
 
-drop table if exists GOLONGAN_OBAT;
+drop table if exists golongan_obat;
 
-drop table if exists JADWAL_PRAKTIK;
+drop table if exists jadwal_praktik;
 
-drop table if exists KUNJUNGAN;
+drop table if exists kunjungan;
 
-drop table if exists LOG_AKTIVITAS;
+drop table if exists log_aktivitas;
 
-drop table if exists OBAT;
+drop table if exists obat;
 
-drop table if exists PASIEN;
+drop table if exists pasien;
 
-drop table if exists PEMBAYARAN;
+drop table if exists pembayaran;
 
-drop table if exists POLI;
+drop table if exists poli;
 
-drop table if exists RESEP;
+drop table if exists resep;
 
-drop table if exists RESEP_DETAIL;
+drop table if exists resep_detail;
 
-drop table if exists ROLE;
+drop table if exists role;
 
-drop table if exists TELEPON_PASIEN;
+drop table if exists telepon_pasien;
 
 /*==============================================================*/
-/* Table: AKUN                                                  */
+/* Table: akun                                                  */
 /*==============================================================*/
-create table AKUN
+create table akun
 (
    ID_AKUN              int not null auto_increment,
    ID_ROLE              int not null,
@@ -50,12 +50,12 @@ create table AKUN
    unique key AK_AK_USERNAME (USERNAME)
 ) engine=InnoDB default charset=utf8mb4;
 
-alter table AKUN comment 'Akun pengguna sistem';
+alter table akun comment 'akun pengguna sistem';
 
 /*==============================================================*/
-/* Table: ANTRIAN                                               */
+/* Table: antrian                                               */
 /*==============================================================*/
-create table ANTRIAN
+create table antrian
 (
    ID_ANTRIAN           int not null auto_increment,
    ID_AKUN              int,
@@ -68,12 +68,12 @@ create table ANTRIAN
    primary key (ID_ANTRIAN)
 ) engine=InnoDB default charset=utf8mb4;
 
-alter table ANTRIAN comment 'Antrian pasien per poli';
+alter table antrian comment 'antrian pasien per poli';
 
 /*==============================================================*/
-/* Table: DOKTER                                                */
+/* Table: dokter                                                */
 /*==============================================================*/
-create table DOKTER
+create table dokter
 (
    ID_DOKTER            int not null auto_increment,
    ID_POLI              int not null,
@@ -87,24 +87,24 @@ create table DOKTER
    unique key AK_AK_SIP (SIP)
 ) engine=InnoDB default charset=utf8mb4;
 
-alter table DOKTER comment 'Data dokter, tiap dokter di satu poli';
+alter table dokter comment 'Data dokter, tiap dokter di satu poli';
 
 /*==============================================================*/
-/* Table: GOLONGAN_OBAT                                         */
+/* Table: golongan_obat                                         */
 /*==============================================================*/
-create table GOLONGAN_OBAT
+create table golongan_obat
 (
    ID_GOLONGAN          int not null auto_increment,
    NAMA_GOLONGAN        varchar(50) not null,
    primary key (ID_GOLONGAN)
 ) engine=InnoDB default charset=utf8mb4;
 
-alter table GOLONGAN_OBAT comment 'Kategori obat';
+alter table golongan_obat comment 'Kategori obat';
 
 /*==============================================================*/
-/* Table: JADWAL_PRAKTIK                                        */
+/* Table: jadwal_praktik                                        */
 /*==============================================================*/
-create table JADWAL_PRAKTIK
+create table jadwal_praktik
 (
    ID_JADWAL            int not null auto_increment,
    ID_DOKTER            int not null,
@@ -114,12 +114,12 @@ create table JADWAL_PRAKTIK
    primary key (ID_JADWAL)
 ) engine=InnoDB default charset=utf8mb4;
 
-alter table JADWAL_PRAKTIK comment 'Jadwal praktik dokter';
+alter table jadwal_praktik comment 'Jadwal praktik dokter';
 
 /*==============================================================*/
-/* Table: KUNJUNGAN                                             */
+/* Table: kunjungan                                             */
 /*==============================================================*/
-create table KUNJUNGAN
+create table kunjungan
 (
    ID_KUNJUNGAN         int not null auto_increment,
    NO_RM                varchar(15) not null,
@@ -133,12 +133,12 @@ create table KUNJUNGAN
    primary key (ID_KUNJUNGAN)
 ) engine=InnoDB default charset=utf8mb4;
 
-alter table KUNJUNGAN comment 'Transaksi kunjungan pasien (Umum atau BPJS)';
+alter table kunjungan comment 'Transaksi kunjungan pasien (Umum atau BPJS)';
 
 /*==============================================================*/
-/* Table: LOG_AKTIVITAS                                         */
+/* Table: log_aktivitas                                         */
 /*==============================================================*/
-create table LOG_AKTIVITAS
+create table log_aktivitas
 (
    ID_LOG               bigint not null auto_increment,
    NAMA_TABEL           varchar(50) not null,
@@ -148,12 +148,12 @@ create table LOG_AKTIVITAS
    primary key (ID_LOG)
 ) engine=InnoDB default charset=utf8mb4;
 
-alter table LOG_AKTIVITAS comment 'Riwayat INSERT, UPDATE, DELETE';
+alter table log_aktivitas comment 'Riwayat INSERT, UPDATE, DELETE';
 
 /*==============================================================*/
-/* Table: OBAT                                                  */
+/* Table: obat                                                  */
 /*==============================================================*/
-create table OBAT
+create table obat
 (
    ID_OBAT              int not null auto_increment,
    ID_GOLONGAN          int not null,
@@ -164,12 +164,12 @@ create table OBAT
    primary key (ID_OBAT)
 ) engine=InnoDB default charset=utf8mb4;
 
-alter table OBAT comment 'Data obat dan stok';
+alter table obat comment 'Data obat dan stok';
 
 /*==============================================================*/
-/* Table: PASIEN                                                */
+/* Table: pasien                                                */
 /*==============================================================*/
-create table PASIEN
+create table pasien
 (
    NO_RM                varchar(15) not null,
    NIK                  varchar(16) not null,
@@ -184,12 +184,12 @@ create table PASIEN
    unique key AK_AK_NO_BPJS (NO_BPJS)
 ) engine=InnoDB default charset=utf8mb4;
 
-alter table PASIEN comment 'Data pasien dan nomor rekam medis';
+alter table pasien comment 'Data pasien dan nomor rekam medis';
 
 /*==============================================================*/
-/* Table: PEMBAYARAN                                            */
+/* Table: pembayaran                                            */
 /*==============================================================*/
-create table PEMBAYARAN
+create table pembayaran
 (
    ID_PEMBAYARAN        int not null auto_increment,
    ID_AKUN              int not null,
@@ -203,24 +203,24 @@ create table PEMBAYARAN
    primary key (ID_PEMBAYARAN)
 ) engine=InnoDB default charset=utf8mb4;
 
-alter table PEMBAYARAN comment 'Pembayaran di kasir (Umum atau BPJS)';
+alter table pembayaran comment 'pembayaran di kasir (Umum atau BPJS)';
 
 /*==============================================================*/
-/* Table: POLI                                                  */
+/* Table: poli                                                  */
 /*==============================================================*/
-create table POLI
+create table poli
 (
    ID_POLI              int not null auto_increment,
    NAMA_POLI            varchar(50) not null,
    primary key (ID_POLI)
 ) engine=InnoDB default charset=utf8mb4;
 
-alter table POLI comment 'Tiga poli klinik';
+alter table poli comment 'Tiga poli klinik';
 
 /*==============================================================*/
-/* Table: RESEP                                                 */
+/* Table: resep                                                 */
 /*==============================================================*/
-create table RESEP
+create table resep
 (
    ID_RESEP             int not null auto_increment,
    ID_KUNJUNGAN         int,
@@ -229,12 +229,12 @@ create table RESEP
    primary key (ID_RESEP)
 ) engine=InnoDB default charset=utf8mb4;
 
-alter table RESEP comment 'Resep dari kunjungan';
+alter table resep comment 'resep dari kunjungan';
 
 /*==============================================================*/
-/* Table: RESEP_DETAIL                                          */
+/* Table: resep_detail                                          */
 /*==============================================================*/
-create table RESEP_DETAIL
+create table resep_detail
 (
    ID_RESEP_DETAIL      int not null auto_increment,
    ID_RESEP             int not null,
@@ -244,24 +244,24 @@ create table RESEP_DETAIL
    primary key (ID_RESEP_DETAIL)
 ) engine=InnoDB default charset=utf8mb4;
 
-alter table RESEP_DETAIL comment 'Penghubung M:N resep dan obat';
+alter table resep_detail comment 'Penghubung M:N resep dan obat';
 
 /*==============================================================*/
-/* Table: ROLE                                                  */
+/* Table: role                                                  */
 /*==============================================================*/
-create table ROLE
+create table role
 (
    ID_ROLE              int not null auto_increment,
    NAMA_ROLE            varchar(50) not null,
    primary key (ID_ROLE)
 ) engine=InnoDB default charset=utf8mb4;
 
-alter table ROLE comment 'Peran pengguna sistem';
+alter table role comment 'Peran pengguna sistem';
 
 /*==============================================================*/
-/* Table: TELEPON_PASIEN                                        */
+/* Table: telepon_pasien                                        */
 /*==============================================================*/
-create table TELEPON_PASIEN
+create table telepon_pasien
 (
    ID_TELEPON           int not null auto_increment,
    NO_RM                varchar(15) not null,
@@ -270,54 +270,54 @@ create table TELEPON_PASIEN
    primary key (ID_TELEPON)
 ) engine=InnoDB default charset=utf8mb4;
 
-alter table TELEPON_PASIEN comment 'Nomor telepon pasien (atribut multivalue)';
+alter table telepon_pasien comment 'Nomor telepon pasien (atribut multivalue)';
 
-alter table AKUN add constraint FK_MEMILIKI_ROLE foreign key (ID_ROLE)
-      references ROLE (ID_ROLE) on delete restrict on update cascade;
+alter table akun add constraint FK_MEMILIKI_ROLE foreign key (ID_ROLE)
+      references role (ID_ROLE) on delete restrict on update cascade;
 
-alter table ANTRIAN add constraint FK_MEMANGGIL_ANTRIAN foreign key (ID_AKUN)
-      references AKUN (ID_AKUN) on delete restrict on update cascade;
+alter table antrian add constraint FK_MEMANGGIL_ANTRIAN foreign key (ID_AKUN)
+      references akun (ID_AKUN) on delete restrict on update cascade;
 
-alter table ANTRIAN add constraint FK_MENGAMBIL_ANTRIAN foreign key (NO_RM)
-      references PASIEN (NO_RM) on delete restrict on update cascade;
+alter table antrian add constraint FK_MENGAMBIL_ANTRIAN foreign key (NO_RM)
+      references pasien (NO_RM) on delete restrict on update cascade;
 
-alter table ANTRIAN add constraint FK_DITUJU_ANTRIAN foreign key (ID_POLI)
-      references POLI (ID_POLI) on delete restrict on update cascade;
+alter table antrian add constraint FK_DITUJU_ANTRIAN foreign key (ID_POLI)
+      references poli (ID_POLI) on delete restrict on update cascade;
 
-alter table DOKTER add constraint FK_MEMILIKI_DOKTER foreign key (ID_POLI)
-      references POLI (ID_POLI) on delete restrict on update cascade;
+alter table dokter add constraint FK_MEMILIKI_DOKTER foreign key (ID_POLI)
+      references poli (ID_POLI) on delete restrict on update cascade;
 
-alter table JADWAL_PRAKTIK add constraint FK_MEMILIKI_JADWAL foreign key (ID_DOKTER)
-      references DOKTER (ID_DOKTER) on delete restrict on update cascade;
+alter table jadwal_praktik add constraint FK_MEMILIKI_JADWAL foreign key (ID_DOKTER)
+      references dokter (ID_DOKTER) on delete restrict on update cascade;
 
-alter table KUNJUNGAN add constraint FK_MELAKUKAN_KUNJUNGAN foreign key (NO_RM)
-      references PASIEN (NO_RM) on delete restrict on update cascade;
+alter table kunjungan add constraint FK_MELAKUKAN_KUNJUNGAN foreign key (NO_RM)
+      references pasien (NO_RM) on delete restrict on update cascade;
 
-alter table KUNJUNGAN add constraint FK_MEMERIKSA_KUNJUNGAN foreign key (ID_DOKTER)
-      references DOKTER (ID_DOKTER) on delete restrict on update cascade;
+alter table kunjungan add constraint FK_MEMERIKSA_KUNJUNGAN foreign key (ID_DOKTER)
+      references dokter (ID_DOKTER) on delete restrict on update cascade;
 
-alter table KUNJUNGAN add constraint FK_MEMILIKI_ANTRIAN foreign key (ID_ANTRIAN)
-      references ANTRIAN (ID_ANTRIAN) on delete restrict on update cascade;
+alter table kunjungan add constraint FK_MEMILIKI_ANTRIAN foreign key (ID_ANTRIAN)
+      references antrian (ID_ANTRIAN) on delete restrict on update cascade;
 
-alter table OBAT add constraint FK_MENGELOMPOKKAN_OBAT foreign key (ID_GOLONGAN)
-      references GOLONGAN_OBAT (ID_GOLONGAN) on delete restrict on update cascade;
+alter table obat add constraint FK_MENGELOMPOKKAN_OBAT foreign key (ID_GOLONGAN)
+      references golongan_obat (ID_GOLONGAN) on delete restrict on update cascade;
 
-alter table PEMBAYARAN add constraint FK_MEMPROSES_PEMBAYARAN foreign key (ID_AKUN)
-      references AKUN (ID_AKUN) on delete restrict on update cascade;
+alter table pembayaran add constraint FK_MEMPROSES_PEMBAYARAN foreign key (ID_AKUN)
+      references akun (ID_AKUN) on delete restrict on update cascade;
 
-alter table PEMBAYARAN add constraint FK_MELUNASI_KUNJUNGAN foreign key (ID_KUNJUNGAN)
-      references KUNJUNGAN (ID_KUNJUNGAN) on delete restrict on update cascade;
+alter table pembayaran add constraint FK_MELUNASI_KUNJUNGAN foreign key (ID_KUNJUNGAN)
+      references kunjungan (ID_KUNJUNGAN) on delete restrict on update cascade;
 
-alter table RESEP add constraint FK_DIGUNAKAN_PADA_KUNJUNGAN foreign key (ID_KUNJUNGAN)
-      references KUNJUNGAN (ID_KUNJUNGAN) on delete restrict on update cascade;
+alter table resep add constraint FK_DIGUNAKAN_PADA_KUNJUNGAN foreign key (ID_KUNJUNGAN)
+      references kunjungan (ID_KUNJUNGAN) on delete restrict on update cascade;
 
-alter table RESEP_DETAIL add constraint FK_MEMILIKI_DETAIL_RESEP foreign key (ID_RESEP)
-      references RESEP (ID_RESEP) on delete restrict on update cascade;
+alter table resep_detail add constraint FK_MEMILIKI_DETAIL_RESEP foreign key (ID_RESEP)
+      references resep (ID_RESEP) on delete restrict on update cascade;
 
-alter table RESEP_DETAIL add constraint FK_DIRESEPKAN_DALAM foreign key (ID_OBAT)
-      references OBAT (ID_OBAT) on delete restrict on update cascade;
+alter table resep_detail add constraint FK_DIRESEPKAN_DALAM foreign key (ID_OBAT)
+      references obat (ID_OBAT) on delete restrict on update cascade;
 
-alter table TELEPON_PASIEN add constraint FK_MEMILIKI_TELEPON foreign key (NO_RM)
-      references PASIEN (NO_RM) on delete restrict on update cascade;
+alter table telepon_pasien add constraint FK_MEMILIKI_TELEPON foreign key (NO_RM)
+      references pasien (NO_RM) on delete restrict on update cascade;
 
 SET FOREIGN_KEY_CHECKS=1;
