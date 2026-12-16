@@ -153,9 +153,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         mysqli_stmt_close($stmt);
         if ($antreanAda) throw new Exception('Pasien ini sudah memiliki antrean di poli tersebut hari ini.');
 
-        // Prefix antrean: A untuk Poli Umum, B untuk Poli Gigi, C untuk Poli Anak.
-        $prefix = [1 => 'A', 2 => 'B', 3 => 'C'];
-        if (!isset($prefix[$idPoli])) throw new Exception('Kode antrean untuk poli ini belum tersedia.');
+        // Prefix antrean dibuat otomatis mengikuti urutan data poli di database.
+        // Poli pertama mendapat A, poli kedua B, dan seterusnya.
+        $prefix = [];
+        foreach ($daftarPoli as $indexPoli => $dataPoli) {
+            if ($indexPoli >= 26) {
+                throw new Exception('Jumlah poli melebihi kode antrean yang didukung.');
+            }
+            $prefix[(int) $dataPoli['ID_POLI']] = chr(65 + $indexPoli);
+        }
+
+        if (!isset($prefix[$idPoli])) {
+            throw new Exception('Kode antrean untuk poli ini belum tersedia.');
+        }
         $kode = $prefix[$idPoli];
         $pola = $kode . '%';
         $stmt = mysqli_prepare($conn, 'SELECT NOMOR_ANTRIAN FROM antrian WHERE ID_POLI = ? AND TANGGAL_ANTRIAN = ? AND NOMOR_ANTRIAN LIKE ? ORDER BY CAST(SUBSTRING(NOMOR_ANTRIAN, 2) AS UNSIGNED) DESC LIMIT 1');
