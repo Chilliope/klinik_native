@@ -23,7 +23,7 @@ function formatRupiah($angka): string {
 }
 
 /**
- * Sinkronisasi otomatis kunjungan BPJS ke tabel PEMBAYARAN (Rp 0, Lunas)
+ * Sinkronisasi otomatis kunjungan BPJS ke tabel pembayaran (Rp 0, Lunas)
  * agar data laporan keuangan dan transaksi selalu real-time (Umum + BPJS).
  */
 function sinkron_bpjs_otomatis($conn): void {
@@ -37,15 +37,15 @@ function sinkron_bpjs_otomatis($conn): void {
             ?? 0
         );
         if ($akun <= 0) {
-            $res_ak = @mysqli_query($conn, 'SELECT ID_AKUN FROM AKUN ORDER BY ID_AKUN ASC LIMIT 1');
+            $res_ak = @mysqli_query($conn, 'SELECT ID_AKUN FROM akun ORDER BY ID_AKUN ASC LIMIT 1');
             if ($res_ak && ($row_ak = mysqli_fetch_assoc($res_ak))) {
                 $akun = (int) $row_ak['ID_AKUN'];
             }
         }
 
         @mysqli_query($conn, "
-            UPDATE PEMBAYARAN pb
-            JOIN KUNJUNGAN k ON k.ID_KUNJUNGAN = pb.ID_KUNJUNGAN
+            UPDATE pembayaran pb
+            JOIN kunjungan k ON k.ID_KUNJUNGAN = pb.ID_KUNJUNGAN
             SET pb.BIAYA_PERIKSA = 0,
                 pb.BIAYA_OBAT = 0,
                 pb.TOTAL_BIAYA = 0,
@@ -57,18 +57,18 @@ function sinkron_bpjs_otomatis($conn): void {
         ");
 
         $stmt = mysqli_prepare($conn, "
-            INSERT INTO PEMBAYARAN
+            INSERT INTO pembayaran
             (ID_AKUN, ID_KUNJUNGAN, TANGGAL_BAYAR, BIAYA_PERIKSA,
              BIAYA_OBAT, TOTAL_BIAYA, METODE_BAYAR, STATUS_BAYAR)
             SELECT NULLIF(?, 0),
                    k.ID_KUNJUNGAN,
                    COALESCE(DATE(k.TANGGAL_KUNJUNGAN), CURDATE()),
                    0, 0, 0, 'BPJS', 'Lunas'
-            FROM KUNJUNGAN k
+            FROM kunjungan k
             WHERE UPPER(TRIM(COALESCE(k.JENIS_PEMBAYARAN, ''))) = 'BPJS'
               AND COALESCE(k.STATUS_KUNJUNGAN, '') <> 'Batal'
               AND NOT EXISTS (
-                  SELECT 1 FROM PEMBAYARAN pb WHERE pb.ID_KUNJUNGAN = k.ID_KUNJUNGAN
+                  SELECT 1 FROM pembayaran pb WHERE pb.ID_KUNJUNGAN = k.ID_KUNJUNGAN
               )
         ");
         if ($stmt) {
@@ -87,7 +87,7 @@ $page_title = 'Laporan';
 $petugas    = $_SESSION['nama_akun'] ?? $_SESSION['nama'] ?? 'Petugas Administrasi';
 
 // =========================================================================
-// VALIDASI FILTER TANGGAL & KATEGORI PASIEN
+// VALIDASI FILTER TANGGAL & KATEGORI pasien
 // =========================================================================
 $tanggal_awal  = trim((string) ($_GET['tanggal_awal'] ?? date('Y-m-01')));
 $tanggal_akhir = trim((string) ($_GET['tanggal_akhir'] ?? date('Y-m-d')));
@@ -118,7 +118,7 @@ if ($jenis_bayar === 'Umum') {
 }
 
 // =========================================================================
-// 1. RINGKASAN EKSEKUTIF (KUNJUNGAN, TAGIHAN TERTUNDA, TRANSAKSI & PENDAPATAN)
+// 1. RINGKASAN EKSEKUTIF (kunjungan, TAGIHAN TERTUNDA, TRANSAKSI & PENDAPATAN)
 // =========================================================================
 $sql_ringkasan_kunjungan = "
     SELECT
@@ -129,11 +129,11 @@ $sql_ringkasan_kunjungan = "
         COALESCE(SUM(
             UPPER(TRIM(COALESCE(k.JENIS_PEMBAYARAN, 'Umum'))) <> 'BPJS'
             AND NOT EXISTS (
-                SELECT 1 FROM PEMBAYARAN pb
+                SELECT 1 FROM pembayaran pb
                 WHERE pb.ID_KUNJUNGAN = k.ID_KUNJUNGAN AND pb.STATUS_BAYAR = 'Lunas'
             )
         ), 0) AS menunggu_bayar
-    FROM KUNJUNGAN k
+    FROM kunjungan k
     WHERE DATE(k.TANGGAL_KUNJUNGAN) BETWEEN ? AND ?
       AND COALESCE(k.STATUS_KUNJUNGAN, '') <> 'Batal'
       {$filter_jenis_sql}
@@ -152,8 +152,8 @@ $sql_ringkasan_bayar = "
         COALESCE(SUM(b.BIAYA_PERIKSA), 0) AS pendapatan_periksa,
         COALESCE(SUM(b.BIAYA_OBAT), 0) AS pendapatan_obat,
         COALESCE(SUM(b.TOTAL_BIAYA), 0) AS pendapatan_total
-    FROM PEMBAYARAN b
-    JOIN KUNJUNGAN k ON k.ID_KUNJUNGAN = b.ID_KUNJUNGAN
+    FROM pembayaran b
+    JOIN kunjungan k ON k.ID_KUNJUNGAN = b.ID_KUNJUNGAN
     WHERE DATE(b.TANGGAL_BAYAR) BETWEEN ? AND ?
       AND b.STATUS_BAYAR = 'Lunas'
       AND COALESCE(k.STATUS_KUNJUNGAN, '') <> 'Batal'
@@ -166,7 +166,7 @@ $stat_bayar = $stmt->get_result()->fetch_assoc();
 $stmt->close();
 
 // =========================================================================
-// 2. DATA KUNJUNGAN PASIEN (TERINTEGRASI STATUS RESEP & STATUS PEMBAYARAN)
+// 2. DATA kunjungan pasien (TERINTEGRASI STATUS resep & STATUS pembayaran)
 // =========================================================================
 $sql_kunjungan = "
     SELECT k.ID_KUNJUNGAN, k.TANGGAL_KUNJUNGAN, k.NO_RM,
@@ -174,22 +174,22 @@ $sql_kunjungan = "
            a.NOMOR_ANTRIAN, k.DIAGNOSIS, k.JENIS_PEMBAYARAN, k.STATUS_KUNJUNGAN,
            (
                SELECT COUNT(*)
-               FROM RESEP r
+               FROM resep r
                WHERE r.ID_KUNJUNGAN = k.ID_KUNJUNGAN
                  AND COALESCE(r.STATUS_RESEP, '') <> 'Dibatalkan'
            ) AS JUMLAH_RESEP,
            (
                SELECT pb.STATUS_BAYAR
-               FROM PEMBAYARAN pb
+               FROM pembayaran pb
                WHERE pb.ID_KUNJUNGAN = k.ID_KUNJUNGAN
                ORDER BY (pb.STATUS_BAYAR = 'Lunas') DESC, pb.ID_PEMBAYARAN DESC
                LIMIT 1
            ) AS STATUS_BAYAR
-    FROM KUNJUNGAN k
-    JOIN PASIEN p ON p.NO_RM = k.NO_RM
-    JOIN DOKTER d ON d.ID_DOKTER = k.ID_DOKTER
-    LEFT JOIN POLI po ON po.ID_POLI = d.ID_POLI
-    LEFT JOIN ANTRIAN a ON a.ID_ANTRIAN = k.ID_ANTRIAN
+    FROM kunjungan k
+    JOIN pasien p ON p.NO_RM = k.NO_RM
+    JOIN dokter d ON d.ID_DOKTER = k.ID_DOKTER
+    LEFT JOIN poli po ON po.ID_POLI = d.ID_POLI
+    LEFT JOIN antrian a ON a.ID_ANTRIAN = k.ID_ANTRIAN
     WHERE DATE(k.TANGGAL_KUNJUNGAN) BETWEEN ? AND ?
       AND COALESCE(k.STATUS_KUNJUNGAN, '') <> 'Batal'
       {$filter_jenis_sql}
@@ -202,18 +202,18 @@ $data_kunjungan = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 $stmt->close();
 
 // =========================================================================
-// 3. DATA PEMBAYARAN LUNAS (UMUM & BPJS OTOMATIS)
+// 3. DATA pembayaran LUNAS (UMUM & BPJS OTOMATIS)
 // =========================================================================
 $sql_pembayaran = "
     SELECT b.ID_PEMBAYARAN, b.TANGGAL_BAYAR, b.METODE_BAYAR,
            b.BIAYA_PERIKSA, b.BIAYA_OBAT, b.TOTAL_BIAYA,
            b.STATUS_BAYAR, k.NO_RM, k.JENIS_PEMBAYARAN,
            p.NAMA_PASIEN, po.NAMA_POLI
-    FROM PEMBAYARAN b
-    JOIN KUNJUNGAN k ON k.ID_KUNJUNGAN = b.ID_KUNJUNGAN
-    JOIN PASIEN p ON p.NO_RM = k.NO_RM
-    JOIN DOKTER d ON d.ID_DOKTER = k.ID_DOKTER
-    LEFT JOIN POLI po ON po.ID_POLI = d.ID_POLI
+    FROM pembayaran b
+    JOIN kunjungan k ON k.ID_KUNJUNGAN = b.ID_KUNJUNGAN
+    JOIN pasien p ON p.NO_RM = k.NO_RM
+    JOIN dokter d ON d.ID_DOKTER = k.ID_DOKTER
+    LEFT JOIN poli po ON po.ID_POLI = d.ID_POLI
     WHERE DATE(b.TANGGAL_BAYAR) BETWEEN ? AND ?
       AND b.STATUS_BAYAR = 'Lunas'
       AND COALESCE(k.STATUS_KUNJUNGAN, '') <> 'Batal'
@@ -227,7 +227,7 @@ $data_pembayaran = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 $stmt->close();
 
 // =========================================================================
-// 4. REKAPITULASI PENGGUNAAN OBAT & RESEP AKTIF
+// 4. REKAPITULASI PENGGUNAAN obat & resep AKTIF
 // =========================================================================
 $sql_obat_rekap = "
     SELECT
@@ -240,10 +240,10 @@ $sql_obat_rekap = "
         COALESCE(SUM(CASE WHEN UPPER(TRIM(COALESCE(k.JENIS_PEMBAYARAN, 'Umum'))) <> 'BPJS' THEN rd.JUMLAH ELSE 0 END), 0) AS KELUAR_UMUM,
         COALESCE(SUM(CASE WHEN UPPER(TRIM(COALESCE(k.JENIS_PEMBAYARAN, 'Umum'))) = 'BPJS' THEN rd.JUMLAH ELSE 0 END), 0) AS KELUAR_BPJS,
         COALESCE(SUM(CASE WHEN UPPER(TRIM(COALESCE(k.JENIS_PEMBAYARAN, 'Umum'))) <> 'BPJS' THEN (rd.JUMLAH * o.HARGA) ELSE 0 END), 0) AS NILAI_OBAT_UMUM
-    FROM RESEP r
-    JOIN KUNJUNGAN k ON k.ID_KUNJUNGAN = r.ID_KUNJUNGAN
-    JOIN RESEP_DETAIL rd ON rd.ID_RESEP = r.ID_RESEP
-    JOIN OBAT o ON o.ID_OBAT = rd.ID_OBAT
+    FROM resep r
+    JOIN kunjungan k ON k.ID_KUNJUNGAN = r.ID_KUNJUNGAN
+    JOIN resep_detail rd ON rd.ID_RESEP = r.ID_RESEP
+    JOIN obat o ON o.ID_OBAT = rd.ID_OBAT
     WHERE DATE(k.TANGGAL_KUNJUNGAN) BETWEEN ? AND ?
       AND COALESCE(k.STATUS_KUNJUNGAN, '') <> 'Batal'
       AND COALESCE(r.STATUS_RESEP, '') <> 'Dibatalkan'
@@ -290,32 +290,32 @@ if (isset($_GET['export'])) {
         <h3 style="margin-bottom:4px;">LAPORAN TERPADU PELAYANAN &amp; KEUANGAN KLINIK</h3>
         <p style="margin-top:0;">
             Periode: <b><?= e($tanggal_awal) ?></b> s.d. <b><?= e($tanggal_akhir) ?></b> |
-            Kategori Pasien: <b><?= e($jenis_bayar) ?></b> |
+            Kategori pasien: <b><?= e($jenis_bayar) ?></b> |
             Dicetak oleh: <b><?= e($petugas) ?></b>
         </p>
 
         <table>
             <tr><th colspan="2" class="judul-sek">I. RINGKASAN PELAYANAN &amp; KEUANGAN</th></tr>
-            <tr><td>Total Kunjungan Aktif</td><td class="num"><?= (int) $stat_kunjungan['total_kunjungan'] ?> (Umum: <?= (int) $stat_kunjungan['kunjungan_umum'] ?>, BPJS: <?= (int) $stat_kunjungan['kunjungan_bpjs'] ?>)</td></tr>
-            <tr><td>Kunjungan Selesai Diperiksa</td><td class="num"><?= (int) $stat_kunjungan['kunjungan_selesai'] ?></td></tr>
-            <tr><td>Tagihan Umum Menunggu Pembayaran</td><td class="num"><?= (int) $stat_kunjungan['menunggu_bayar'] ?></td></tr>
+            <tr><td>Total kunjungan Aktif</td><td class="num"><?= (int) $stat_kunjungan['total_kunjungan'] ?> (Umum: <?= (int) $stat_kunjungan['kunjungan_umum'] ?>, BPJS: <?= (int) $stat_kunjungan['kunjungan_bpjs'] ?>)</td></tr>
+            <tr><td>kunjungan Selesai Diperiksa</td><td class="num"><?= (int) $stat_kunjungan['kunjungan_selesai'] ?></td></tr>
+            <tr><td>Tagihan Umum Menunggu pembayaran</td><td class="num"><?= (int) $stat_kunjungan['menunggu_bayar'] ?></td></tr>
             <tr><td>Total Transaksi Lunas (Umum + BPJS Otomatis)</td><td class="num"><?= (int) $stat_bayar['transaksi_lunas'] ?> (Umum: <?= (int) $stat_bayar['transaksi_umum'] ?>, BPJS: <?= (int) $stat_bayar['transaksi_bpjs'] ?>)</td></tr>
             <tr><td>Total Pendapatan Jasa Pemeriksaan</td><td class="num"><?= (float) $stat_bayar['pendapatan_periksa'] ?></td></tr>
-            <tr><td>Total Pendapatan Obat &amp; Resep</td><td class="num"><?= (float) $stat_bayar['pendapatan_obat'] ?></td></tr>
+            <tr><td>Total Pendapatan obat &amp; resep</td><td class="num"><?= (float) $stat_bayar['pendapatan_obat'] ?></td></tr>
             <tr class="tot"><td>Total Pendapatan Lunas</td><td class="num"><?= (float) $stat_bayar['pendapatan_total'] ?></td></tr>
         </table>
 
         <table>
-            <tr><th colspan="10" class="judul-sek">II. LAPORAN KUNJUNGAN PASIEN</th></tr>
+            <tr><th colspan="10" class="judul-sek">II. LAPORAN kunjungan pasien</th></tr>
             <tr>
                 <th class="ctr">No.</th>
                 <th>Tanggal</th>
                 <th>No. RM</th>
-                <th>Nama Pasien</th>
-                <th>Poli</th>
-                <th>Dokter</th>
+                <th>Nama pasien</th>
+                <th>poli</th>
+                <th>dokter</th>
                 <th>Diagnosis</th>
-                <th class="ctr">Resep Aktif</th>
+                <th class="ctr">resep Aktif</th>
                 <th class="ctr">Kategori</th>
                 <th class="ctr">Status Periksa / Bayar</th>
             </tr>
@@ -331,7 +331,7 @@ if (isset($_GET['export'])) {
                     <td><?= e($r['NAMA_POLI'] ?? '-') ?></td>
                     <td><?= e($r['NAMA_DOKTER']) ?></td>
                     <td><?= e($r['DIAGNOSIS'] ?: '-') ?></td>
-                    <td class="ctr"><?= (int) $r['JUMLAH_RESEP'] ?> Resep</td>
+                    <td class="ctr"><?= (int) $r['JUMLAH_RESEP'] ?> resep</td>
                     <td class="ctr"><?= e($r['JENIS_PEMBAYARAN']) ?></td>
                     <td class="ctr"><?= e($r['STATUS_KUNJUNGAN']) ?> / <?= e($st_bayar) ?></td>
                 </tr>
@@ -342,17 +342,17 @@ if (isset($_GET['export'])) {
         </table>
 
         <table>
-            <tr><th colspan="10" class="judul-sek">III. LAPORAN PEMBAYARAN LUNAS (UMUM &amp; BPJS OTOMATIS)</th></tr>
+            <tr><th colspan="10" class="judul-sek">III. LAPORAN pembayaran LUNAS (UMUM &amp; BPJS OTOMATIS)</th></tr>
             <tr>
                 <th class="ctr">No.</th>
                 <th>ID Transaksi</th>
                 <th>Tanggal Bayar</th>
                 <th>No. RM</th>
-                <th>Nama Pasien</th>
-                <th>Poli</th>
+                <th>Nama pasien</th>
+                <th>poli</th>
                 <th class="ctr">Metode Bayar</th>
                 <th class="num">Biaya Periksa</th>
-                <th class="num">Biaya Obat</th>
+                <th class="num">Biaya obat</th>
                 <th class="num">Total Bayar</th>
             </tr>
             <?php if ($data_pembayaran): ?>
@@ -382,10 +382,10 @@ if (isset($_GET['export'])) {
         </table>
 
         <table>
-            <tr><th colspan="8" class="judul-sek">IV. REKAPITULASI PENGGUNAAN OBAT &amp; RESEP</th></tr>
+            <tr><th colspan="8" class="judul-sek">IV. REKAPITULASI PENGGUNAAN obat &amp; resep</th></tr>
             <tr>
                 <th class="ctr">No.</th>
-                <th>Nama Obat</th>
+                <th>Nama obat</th>
                 <th class="ctr">Satuan</th>
                 <th class="num">Harga Satuan</th>
                 <th class="ctr">Keluar (Umum)</th>
@@ -472,7 +472,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
     <!-- FILTER PERIODE & KATEGORI -->
     <section class="no-print mb-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
         <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h2 class="text-sm font-bold text-slate-800">Filter Periode &amp; Kategori Pasien</h2>
+            <h2 class="text-sm font-bold text-slate-800">Filter Periode &amp; Kategori pasien</h2>
             <div class="flex flex-wrap gap-1.5 text-xs">
                 <a href="?tanggal_awal=<?= date('Y-m-d') ?>&tanggal_akhir=<?= date('Y-m-d') ?>&jenis_bayar=<?= e($jenis_bayar) ?>"
                     class="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 font-medium text-slate-600 hover:bg-slate-100">
@@ -499,12 +499,12 @@ require_once __DIR__ . '/../includes/sidebar.php';
             </div>
 
             <div>
-                <label for="jenis_bayar" class="mb-1.5 block text-xs font-semibold text-slate-700">Kategori Pasien</label>
+                <label for="jenis_bayar" class="mb-1.5 block text-xs font-semibold text-slate-700">Kategori pasien</label>
                 <select id="jenis_bayar" name="jenis_bayar"
                     class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-teal-600">
                     <option value="Semua" <?= $jenis_bayar === 'Semua' ? 'selected' : '' ?>>Semua Kategori (Umum &amp; BPJS)</option>
-                    <option value="Umum" <?= $jenis_bayar === 'Umum' ? 'selected' : '' ?>>Pasien Umum</option>
-                    <option value="BPJS" <?= $jenis_bayar === 'BPJS' ? 'selected' : '' ?>>Pasien BPJS</option>
+                    <option value="Umum" <?= $jenis_bayar === 'Umum' ? 'selected' : '' ?>>pasien Umum</option>
+                    <option value="BPJS" <?= $jenis_bayar === 'BPJS' ? 'selected' : '' ?>>pasien BPJS</option>
                 </select>
             </div>
 
@@ -524,7 +524,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
     <!-- KARTU RINGKASAN STATISTIK -->
     <section class="mb-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div class="card-print rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <p class="text-xs font-medium uppercase tracking-wider text-slate-500">Total Kunjungan</p>
+            <p class="text-xs font-medium uppercase tracking-wider text-slate-500">Total kunjungan</p>
             <p class="mt-2 text-2xl font-bold text-slate-900"><?= number_format((int) $stat_kunjungan['total_kunjungan']) ?></p>
             <p class="mt-1 text-[11px] text-slate-500">
                 Umum: <b><?= (int) $stat_kunjungan['kunjungan_umum'] ?></b> &bull;
@@ -545,27 +545,27 @@ require_once __DIR__ . '/../includes/sidebar.php';
         <div class="card-print rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
             <p class="text-xs font-medium uppercase tracking-wider text-amber-600">Menunggu Kasir (Umum)</p>
             <p class="mt-2 text-2xl font-bold text-amber-600"><?= number_format((int) $stat_kunjungan['menunggu_bayar']) ?></p>
-            <p class="mt-1 text-[11px] text-slate-500">Kunjungan Umum belum dilunasi pada periode ini</p>
+            <p class="mt-1 text-[11px] text-slate-500">kunjungan Umum belum dilunasi pada periode ini</p>
         </div>
 
         <div class="card-print rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
             <p class="text-xs font-medium uppercase tracking-wider text-teal-700">Pendapatan Lunas</p>
             <p class="mt-2 text-2xl font-bold text-teal-700"><?= formatRupiah($stat_bayar['pendapatan_total']) ?></p>
             <p class="mt-1 text-[11px] text-slate-500">
-                Periksa <?= formatRupiah($stat_bayar['pendapatan_periksa']) ?> + Obat <?= formatRupiah($stat_bayar['pendapatan_obat']) ?>
+                Periksa <?= formatRupiah($stat_bayar['pendapatan_periksa']) ?> + obat <?= formatRupiah($stat_bayar['pendapatan_obat']) ?>
             </p>
         </div>
     </section>
 
-    <!-- 1. LAPORAN KUNJUNGAN PASIEN -->
+    <!-- 1. LAPORAN kunjungan pasien -->
     <section class="card-print mb-7 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-6 py-4">
             <div>
-                <h2 class="text-base font-bold text-slate-900">1. Laporan Kunjungan Pasien</h2>
+                <h2 class="text-base font-bold text-slate-900">1. Laporan kunjungan pasien</h2>
                 <p class="text-xs text-slate-500">Status terintegrasi mulai dari pemeriksaan poli, resep dokter, hingga pelunasan pembayaran.</p>
             </div>
             <span class="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-600">
-                <?= count($data_kunjungan) ?> Kunjungan
+                <?= count($data_kunjungan) ?> kunjungan
             </span>
         </div>
 
@@ -575,10 +575,10 @@ require_once __DIR__ . '/../includes/sidebar.php';
                     <tr>
                         <th class="px-4 py-3.5 text-center w-12">No.</th>
                         <th class="px-4 py-3.5">Tanggal &amp; Antrean</th>
-                        <th class="px-4 py-3.5">Pasien</th>
-                        <th class="px-4 py-3.5">Poli &amp; Dokter</th>
+                        <th class="px-4 py-3.5">pasien</th>
+                        <th class="px-4 py-3.5">poli &amp; dokter</th>
                         <th class="px-4 py-3.5">Diagnosis</th>
-                        <th class="px-4 py-3.5 text-center">Resep</th>
+                        <th class="px-4 py-3.5 text-center">resep</th>
                         <th class="px-4 py-3.5 text-center">Kategori</th>
                         <th class="px-4 py-3.5 text-center">Status Periksa</th>
                         <th class="px-4 py-3.5 text-center">Status Bayar</th>
@@ -613,7 +613,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
                             <td class="whitespace-nowrap px-4 py-3.5 text-center text-xs">
                                 <?php if ((int) $r['JUMLAH_RESEP'] > 0): ?>
                                     <span class="rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 font-semibold text-teal-800">
-                                        <?= (int) $r['JUMLAH_RESEP'] ?> Resep
+                                        <?= (int) $r['JUMLAH_RESEP'] ?> resep
                                     </span>
                                 <?php else: ?>
                                     <span class="text-slate-400">-</span>
@@ -646,11 +646,11 @@ require_once __DIR__ . '/../includes/sidebar.php';
         </div>
     </section>
 
-    <!-- 2. LAPORAN PEMBAYARAN LUNAS -->
+    <!-- 2. LAPORAN pembayaran LUNAS -->
     <section class="card-print mb-7 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-6 py-4">
             <div>
-                <h2 class="text-base font-bold text-slate-900">2. Laporan Pembayaran Lunas</h2>
+                <h2 class="text-base font-bold text-slate-900">2. Laporan pembayaran Lunas</h2>
                 <p class="text-xs text-slate-500">Rekap seluruh transaksi yang telah lunas, meliputi pembayaran mandiri pasien <b>Umum</b> dan tanggungan <b>BPJS (Rp 0)</b>.</p>
             </div>
             <span class="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
@@ -665,11 +665,11 @@ require_once __DIR__ . '/../includes/sidebar.php';
                         <th class="px-4 py-3.5 text-center w-12">No.</th>
                         <th class="px-4 py-3.5">ID</th>
                         <th class="px-4 py-3.5">Tanggal Bayar</th>
-                        <th class="px-4 py-3.5">Pasien</th>
-                        <th class="px-4 py-3.5">Poli</th>
+                        <th class="px-4 py-3.5">pasien</th>
+                        <th class="px-4 py-3.5">poli</th>
                         <th class="px-4 py-3.5">Metode</th>
                         <th class="px-4 py-3.5 text-right">Biaya Periksa</th>
-                        <th class="px-4 py-3.5 text-right">Biaya Obat</th>
+                        <th class="px-4 py-3.5 text-right">Biaya obat</th>
                         <th class="px-4 py-3.5 text-right">Total Bayar</th>
                         <th class="px-4 py-3.5 text-center">Status</th>
                     </tr>
@@ -724,15 +724,15 @@ require_once __DIR__ . '/../includes/sidebar.php';
         </div>
     </section>
 
-    <!-- 3. REKAPITULASI PENGGUNAAN OBAT & RESEP FARMASI -->
+    <!-- 3. REKAPITULASI PENGGUNAAN obat & resep FARMASI -->
     <section class="card-print overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-6 py-4">
             <div>
-                <h2 class="text-base font-bold text-slate-900">3. Rekapitulasi Penggunaan Obat &amp; Resep Farmasi</h2>
+                <h2 class="text-base font-bold text-slate-900">3. Rekapitulasi Penggunaan obat &amp; resep Farmasi</h2>
                 <p class="text-xs text-slate-500">Akumulasi kuantitas obat keluar berdasarkan resep aktif (tidak termasuk kunjungan batal maupun resep dibatalkan).</p>
             </div>
             <span class="rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-800">
-                <?= count($data_obat_rekap) ?> Jenis Obat
+                <?= count($data_obat_rekap) ?> Jenis obat
             </span>
         </div>
 
@@ -741,7 +741,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
                 <thead class="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-600">
                     <tr>
                         <th class="px-4 py-3.5 text-center w-12">No.</th>
-                        <th class="px-4 py-3.5">Nama Obat</th>
+                        <th class="px-4 py-3.5">Nama obat</th>
                         <th class="px-4 py-3.5 text-center">Satuan</th>
                         <th class="px-4 py-3.5 text-right">Harga Satuan</th>
                         <th class="px-4 py-3.5 text-center">Keluar (Umum)</th>
