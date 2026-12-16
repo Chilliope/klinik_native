@@ -1,7 +1,7 @@
 <?php
 session_start();
 require_once __DIR__ . '/../includes/auth.php';
-require_login();
+require_role(['dokter']);
 
 $page_title = 'Dokter dan Jadwal Praktik';
 $flash_success = $_SESSION['flash_success'] ?? '';
