@@ -33,7 +33,7 @@ function db_all($conn, string $sql): array {
 }
 
 /**
- * Sinkronisasi otomatis kunjungan BPJS ke tabel PEMBAYARAN (Rp 0, Lunas)
+ * Sinkronisasi otomatis kunjungan BPJS ke tabel pembayaran (Rp 0, Lunas)
  * agar pasien BPJS tetap bebas kasir namun real-time tercatat di statistik & riwayat.
  */
 function sinkron_bpjs_otomatis($conn): void {
@@ -47,16 +47,16 @@ function sinkron_bpjs_otomatis($conn): void {
             ?? 0
         );
         if ($akun <= 0) {
-            $res_ak = @mysqli_query($conn, 'SELECT ID_AKUN FROM AKUN ORDER BY ID_AKUN ASC LIMIT 1');
+            $res_ak = @mysqli_query($conn, 'SELECT ID_AKUN FROM akun ORDER BY ID_AKUN ASC LIMIT 1');
             if ($res_ak && ($row_ak = mysqli_fetch_assoc($res_ak))) {
                 $akun = (int) $row_ak['ID_AKUN'];
             }
         }
 
-        // Pastikan baris PEMBAYARAN lama milik BPJS yang belum Lunas otomatis dilunaskan Rp 0
+        // Pastikan baris pembayaran lama milik BPJS yang belum Lunas otomatis dilunaskan Rp 0
         @mysqli_query($conn, "
-            UPDATE PEMBAYARAN pb
-            JOIN KUNJUNGAN k ON k.ID_KUNJUNGAN = pb.ID_KUNJUNGAN
+            UPDATE pembayaran pb
+            JOIN kunjungan k ON k.ID_KUNJUNGAN = pb.ID_KUNJUNGAN
             SET pb.BIAYA_PERIKSA = 0,
                 pb.BIAYA_OBAT = 0,
                 pb.TOTAL_BIAYA = 0,
@@ -67,20 +67,20 @@ function sinkron_bpjs_otomatis($conn): void {
               AND COALESCE(pb.STATUS_BAYAR, '') <> 'Lunas'
         ");
 
-        // Sisipkan otomatis kunjungan BPJS yang belum memiliki catatan di PEMBAYARAN
+        // Sisipkan otomatis kunjungan BPJS yang belum memiliki catatan di pembayaran
         $stmt = mysqli_prepare($conn, "
-            INSERT INTO PEMBAYARAN
+            INSERT INTO pembayaran
             (ID_AKUN, ID_KUNJUNGAN, TANGGAL_BAYAR, BIAYA_PERIKSA,
              BIAYA_OBAT, TOTAL_BIAYA, METODE_BAYAR, STATUS_BAYAR)
             SELECT NULLIF(?, 0),
                    k.ID_KUNJUNGAN,
                    COALESCE(DATE(k.TANGGAL_KUNJUNGAN), CURDATE()),
                    0, 0, 0, 'BPJS', 'Lunas'
-            FROM KUNJUNGAN k
+            FROM kunjungan k
             WHERE UPPER(TRIM(COALESCE(k.JENIS_PEMBAYARAN, ''))) = 'BPJS'
               AND COALESCE(k.STATUS_KUNJUNGAN, '') <> 'Batal'
               AND NOT EXISTS (
-                  SELECT 1 FROM PEMBAYARAN pb WHERE pb.ID_KUNJUNGAN = k.ID_KUNJUNGAN
+                  SELECT 1 FROM pembayaran pb WHERE pb.ID_KUNJUNGAN = k.ID_KUNJUNGAN
               )
         ");
         if ($stmt) {
@@ -93,7 +93,7 @@ function sinkron_bpjs_otomatis($conn): void {
     }
 }
 
-$page_title = 'Pembayaran';
+$page_title = 'pembayaran';
 $kasir      = $_SESSION['nama_akun'] ?? $_SESSION['nama'] ?? 'Petugas Kasir';
 
 if (empty($_SESSION['csrf_pembayaran'])) {
@@ -109,7 +109,7 @@ unset($_SESSION['flash_success'], $_SESSION['flash_error'], $_SESSION['last_paid
 sinkron_bpjs_otomatis($conn);
 
 // =========================================================================
-// LEMBAR CETAK KUITANSI A4 & STRUK 80MM (SERAGAM DENGAN LEMBAR CETAK RESEP)
+// LEMBAR CETAK KUITANSI A4 & STRUK 80MM (SERAGAM DENGAN LEMBAR CETAK resep)
 // =========================================================================
 if (isset($_GET['print_bayar'])) {
     $id_print    = (int) $_GET['print_bayar'];
@@ -123,12 +123,12 @@ if (isset($_GET['print_bayar'])) {
                 k.NO_RM, k.TANGGAL_KUNJUNGAN, k.KELUHAN, k.DIAGNOSIS, k.JENIS_PEMBAYARAN,
                 ps.NAMA_PASIEN, ps.NIK AS NIK_PASIEN,
                 d.NAMA_DOKTER, pl.NAMA_POLI, a.NOMOR_ANTRIAN
-         FROM PEMBAYARAN pb
-         JOIN KUNJUNGAN k ON pb.ID_KUNJUNGAN = k.ID_KUNJUNGAN
-         JOIN PASIEN ps ON k.NO_RM = ps.NO_RM
-         JOIN DOKTER d ON k.ID_DOKTER = d.ID_DOKTER
-         JOIN POLI pl ON d.ID_POLI = pl.ID_POLI
-         LEFT JOIN ANTRIAN a ON k.ID_ANTRIAN = a.ID_ANTRIAN
+         FROM pembayaran pb
+         JOIN kunjungan k ON pb.ID_KUNJUNGAN = k.ID_KUNJUNGAN
+         JOIN pasien ps ON k.NO_RM = ps.NO_RM
+         JOIN dokter d ON k.ID_DOKTER = d.ID_DOKTER
+         JOIN poli pl ON d.ID_POLI = pl.ID_POLI
+         LEFT JOIN antrian a ON k.ID_ANTRIAN = a.ID_ANTRIAN
          WHERE pb.ID_PEMBAYARAN = ? LIMIT 1'
     );
     mysqli_stmt_bind_param($stmt_p, 'i', $id_print);
@@ -146,9 +146,9 @@ if (isset($_GET['print_bayar'])) {
         $conn,
         "SELECT r.ID_RESEP, rd.JUMLAH, rd.ATURAN_PAKAI, o.NAMA_OBAT, o.SATUAN, o.HARGA,
                 (rd.JUMLAH * o.HARGA) AS SUBTOTAL
-         FROM RESEP r
-         JOIN RESEP_DETAIL rd ON r.ID_RESEP = rd.ID_RESEP
-         JOIN OBAT o ON rd.ID_OBAT = o.ID_OBAT
+         FROM resep r
+         JOIN resep_detail rd ON r.ID_RESEP = rd.ID_RESEP
+         JOIN obat o ON rd.ID_OBAT = o.ID_OBAT
          WHERE r.ID_KUNJUNGAN = ?
            AND COALESCE(r.STATUS_RESEP, '') <> 'Dibatalkan'
          ORDER BY r.ID_RESEP ASC, rd.ID_RESEP_DETAIL ASC"
@@ -165,7 +165,7 @@ if (isset($_GET['print_bayar'])) {
     <html lang="id">
     <head>
         <meta charset="UTF-8">
-        <title>Cetak Pembayaran #P<?= $id_print ?> - Klinik Sehat Sentosa</title>
+        <title>Cetak pembayaran #P<?= $id_print ?> - Klinik Sehat Sentosa</title>
         <script src="https://cdn.tailwindcss.com"></script>
         <style>
             @page { size: <?= $is_a4 ? 'A4' : '80mm auto' ?>; margin: <?= $is_a4 ? '14mm' : '3mm' ?>; }
@@ -197,7 +197,7 @@ if (isset($_GET['print_bayar'])) {
 
                 <div class="my-5 grid grid-cols-2 gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-xs">
                     <div class="space-y-1">
-                        <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Data Pasien</p>
+                        <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Data pasien</p>
                         <p class="text-sm font-bold text-slate-900"><?= e($bayar_cetak['NAMA_PASIEN']) ?></p>
                         <p class="text-slate-600">No. RM: <span class="font-mono font-semibold text-slate-800"><?= e($bayar_cetak['NO_RM']) ?></span></p>
                         <p class="text-slate-600">NIK: <span class="font-mono"><?= e($bayar_cetak['NIK_PASIEN'] ?: '-') ?></span></p>
@@ -211,7 +211,7 @@ if (isset($_GET['print_bayar'])) {
                     <div class="space-y-1">
                         <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Pemeriksaan &amp; Transaksi</p>
                         <p class="font-bold text-teal-800"><?= e($bayar_cetak['NAMA_POLI']) ?></p>
-                        <p class="text-slate-700">Dokter: <b><?= e($bayar_cetak['NAMA_DOKTER']) ?></b></p>
+                        <p class="text-slate-700">dokter: <b><?= e($bayar_cetak['NAMA_DOKTER']) ?></b></p>
                         <p class="text-slate-700">Diagnosis: <b><?= e($bayar_cetak['DIAGNOSIS'] ?: '-') ?></b></p>
                         <p class="text-slate-600">Metode Bayar: <b class="text-emerald-700"><?= e($bayar_cetak['METODE_BAYAR']) ?></b></p>
                     </div>
@@ -219,14 +219,14 @@ if (isset($_GET['print_bayar'])) {
 
                 <div class="mb-2 flex items-center gap-2">
                     <span class="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">Rp</span>
-                    <span class="text-xs font-bold uppercase tracking-wider text-slate-600">Rincian Biaya Pemeriksaan &amp; Obat</span>
+                    <span class="text-xs font-bold uppercase tracking-wider text-slate-600">Rincian Biaya Pemeriksaan &amp; obat</span>
                 </div>
 
                 <table class="w-full border-collapse border border-slate-300 text-xs">
                     <thead>
                         <tr class="bg-slate-100 text-left text-[11px] uppercase text-slate-700">
                             <th class="border border-slate-300 px-3 py-2 text-center w-10">No</th>
-                            <th class="border border-slate-300 px-3 py-2">Uraian Layanan / Obat</th>
+                            <th class="border border-slate-300 px-3 py-2">Uraian Layanan / obat</th>
                             <th class="border border-slate-300 px-3 py-2 text-center">Jumlah</th>
                             <th class="border border-slate-300 px-3 py-2 text-right">Harga Satuan</th>
                             <th class="border border-slate-300 px-3 py-2 text-right">Subtotal</th>
@@ -236,9 +236,9 @@ if (isset($_GET['print_bayar'])) {
                         <tr>
                             <td class="border border-slate-300 px-3 py-2 text-center">1</td>
                             <td class="border border-slate-300 px-3 py-2 font-semibold text-slate-900">
-                                Jasa Pemeriksaan Dokter <span class="font-normal text-slate-500">(<?= e($bayar_cetak['NAMA_POLI']) ?>)</span>
+                                Jasa Pemeriksaan dokter <span class="font-normal text-slate-500">(<?= e($bayar_cetak['NAMA_POLI']) ?>)</span>
                             </td>
-                            <td class="border border-slate-300 px-3 py-2 text-center font-medium">1 Kunjungan</td>
+                            <td class="border border-slate-300 px-3 py-2 text-center font-medium">1 kunjungan</td>
                             <td class="border border-slate-300 px-3 py-2 text-right"><?= rp($bayar_cetak['BIAYA_PERIKSA']) ?></td>
                             <td class="border border-slate-300 px-3 py-2 text-right font-medium"><?= rp($bayar_cetak['BIAYA_PERIKSA']) ?></td>
                         </tr>
@@ -249,7 +249,7 @@ if (isset($_GET['print_bayar'])) {
                                     <td class="border border-slate-300 px-3 py-2 text-center"><?= $idx + 2 ?></td>
                                     <td class="border border-slate-300 px-3 py-2 font-semibold text-slate-900">
                                         <?= e($it['NAMA_OBAT']) ?>
-                                        <span class="font-mono text-[11px] font-normal text-slate-500">(Resep #R<?= (int) $it['ID_RESEP'] ?>)</span>
+                                        <span class="font-mono text-[11px] font-normal text-slate-500">(resep #R<?= (int) $it['ID_RESEP'] ?>)</span>
                                     </td>
                                     <td class="border border-slate-300 px-3 py-2 text-center font-medium"><?= (int) $it['JUMLAH'] ?> <?= e($it['SATUAN']) ?></td>
                                     <td class="border border-slate-300 px-3 py-2 text-right"><?= $is_bpjs_cetak ? 'Rp 0' : rp($it['HARGA']) ?></td>
@@ -259,7 +259,7 @@ if (isset($_GET['print_bayar'])) {
                         <?php elseif ((float) $bayar_cetak['BIAYA_OBAT'] > 0): ?>
                             <tr>
                                 <td class="border border-slate-300 px-3 py-2 text-center">2</td>
-                                <td class="border border-slate-300 px-3 py-2 font-semibold text-slate-900">Biaya Obat &amp; Resep Farmasi</td>
+                                <td class="border border-slate-300 px-3 py-2 font-semibold text-slate-900">Biaya obat &amp; resep Farmasi</td>
                                 <td class="border border-slate-300 px-3 py-2 text-center font-medium">1 Paket</td>
                                 <td class="border border-slate-300 px-3 py-2 text-right"><?= rp($bayar_cetak['BIAYA_OBAT']) ?></td>
                                 <td class="border border-slate-300 px-3 py-2 text-right font-medium"><?= rp($bayar_cetak['BIAYA_OBAT']) ?></td>
@@ -268,7 +268,7 @@ if (isset($_GET['print_bayar'])) {
                     </tbody>
                     <tfoot>
                         <tr class="bg-slate-50 font-bold text-slate-900">
-                            <td colspan="4" class="border border-slate-300 px-3 py-2 text-right">Total Pembayaran (<?= e($bayar_cetak['METODE_BAYAR']) ?>):</td>
+                            <td colspan="4" class="border border-slate-300 px-3 py-2 text-right">Total pembayaran (<?= e($bayar_cetak['METODE_BAYAR']) ?>):</td>
                             <td class="border border-slate-300 px-3 py-2 text-right text-teal-800"><?= rp($bayar_cetak['TOTAL_BIAYA']) ?></td>
                         </tr>
                     </tfoot>
@@ -280,7 +280,7 @@ if (isset($_GET['print_bayar'])) {
 
                 <div class="mt-8 grid grid-cols-2 gap-8 text-center text-xs">
                     <div>
-                        <p class="text-slate-600">Pasien / Keluarga Pasien,</p>
+                        <p class="text-slate-600">pasien / Keluarga pasien,</p>
                         <div class="h-16"></div>
                         <p class="font-bold text-slate-800">( <?= e($bayar_cetak['NAMA_PASIEN']) ?> )</p>
                     </div>
@@ -309,7 +309,7 @@ if (isset($_GET['print_bayar'])) {
 
                 <div class="space-y-0.5 border-b border-dashed border-slate-400 pb-2 text-[10.5px]">
                     <div class="flex justify-between">
-                        <span class="text-slate-500">Pasien:</span>
+                        <span class="text-slate-500">pasien:</span>
                         <span class="font-bold text-slate-900"><?= e($bayar_cetak['NAMA_PASIEN']) ?></span>
                     </div>
                     <div class="flex justify-between">
@@ -317,7 +317,7 @@ if (isset($_GET['print_bayar'])) {
                         <span class="font-mono font-semibold"><?= e($bayar_cetak['NO_RM']) ?> (<?= e($bayar_cetak['JENIS_PEMBAYARAN']) ?>)</span>
                     </div>
                     <div class="flex justify-between">
-                        <span class="text-slate-500">Poli / Dokter:</span>
+                        <span class="text-slate-500">poli / dokter:</span>
                         <span class="text-right font-medium"><?= e($bayar_cetak['NAMA_POLI']) ?></span>
                     </div>
                     <div class="flex justify-between">
@@ -328,7 +328,7 @@ if (isset($_GET['print_bayar'])) {
 
                 <div class="my-2 space-y-1 border-b border-dashed border-slate-400 pb-2 text-[10.5px]">
                     <div class="flex justify-between">
-                        <span>Jasa Pemeriksaan Dokter</span>
+                        <span>Jasa Pemeriksaan dokter</span>
                         <span class="font-medium"><?= rp($bayar_cetak['BIAYA_PERIKSA']) ?></span>
                     </div>
                     <?php if (!empty($items_obat_cetak)): ?>
@@ -340,7 +340,7 @@ if (isset($_GET['print_bayar'])) {
                         <?php endforeach; ?>
                     <?php elseif ((float) $bayar_cetak['BIAYA_OBAT'] > 0): ?>
                         <div class="flex justify-between">
-                            <span>Biaya Obat &amp; Resep</span>
+                            <span>Biaya obat &amp; resep</span>
                             <span class="font-medium"><?= rp($bayar_cetak['BIAYA_OBAT']) ?></span>
                         </div>
                     <?php endif; ?>
@@ -364,11 +364,11 @@ if (isset($_GET['print_bayar'])) {
 }
 
 // =========================================================================
-// HELPER AMBIL DATA KUNJUNGAN PASIEN UMUM BELUM LUNAS (PRIORITAS FIFO RESEP)
+// HELPER AMBIL DATA kunjungan pasien UMUM BELUM LUNAS (PRIORITAS FIFO resep)
 // =========================================================================
 function get_kunjungan_belum_lunas($conn, string $keyword = '', int $id_kunjungan = 0): array {
     $where  = [
-        "NOT EXISTS (SELECT 1 FROM PEMBAYARAN pb WHERE pb.ID_KUNJUNGAN = k.ID_KUNJUNGAN AND pb.STATUS_BAYAR = 'Lunas')",
+        "NOT EXISTS (SELECT 1 FROM pembayaran pb WHERE pb.ID_KUNJUNGAN = k.ID_KUNJUNGAN AND pb.STATUS_BAYAR = 'Lunas')",
         "COALESCE(k.STATUS_KUNJUNGAN, '') <> 'Batal'",
         "UPPER(TRIM(COALESCE(k.JENIS_PEMBAYARAN, 'Umum'))) <> 'BPJS'"
     ];
@@ -394,35 +394,35 @@ function get_kunjungan_belum_lunas($conn, string $keyword = '', int $id_kunjunga
                a.NOMOR_ANTRIAN,
                COALESCE((
                    SELECT SUM(rd.JUMLAH * o.HARGA)
-                   FROM RESEP r
-                   JOIN RESEP_DETAIL rd ON rd.ID_RESEP = r.ID_RESEP
-                   JOIN OBAT o ON o.ID_OBAT = rd.ID_OBAT
+                   FROM resep r
+                   JOIN resep_detail rd ON rd.ID_RESEP = r.ID_RESEP
+                   JOIN obat o ON o.ID_OBAT = rd.ID_OBAT
                    WHERE r.ID_KUNJUNGAN = k.ID_KUNJUNGAN
                      AND COALESCE(r.STATUS_RESEP, '') <> 'Dibatalkan'
                ), 0) AS BIAYA_OBAT_RAW,
                (
                    SELECT GROUP_CONCAT(CONCAT('#R', r2.ID_RESEP, ' (', r2.STATUS_RESEP, ')') ORDER BY r2.ID_RESEP ASC SEPARATOR ', ')
-                   FROM RESEP r2
+                   FROM resep r2
                    WHERE r2.ID_KUNJUNGAN = k.ID_KUNJUNGAN
                      AND COALESCE(r2.STATUS_RESEP, '') <> 'Dibatalkan'
                ) AS INFO_RESEP,
                (
                    SELECT COUNT(*)
-                   FROM RESEP r3
+                   FROM resep r3
                    WHERE r3.ID_KUNJUNGAN = k.ID_KUNJUNGAN
                      AND COALESCE(r3.STATUS_RESEP, '') <> 'Dibatalkan'
                ) AS JUMLAH_RESEP,
                (
                    SELECT MIN(r4.ID_RESEP)
-                   FROM RESEP r4
+                   FROM resep r4
                    WHERE r4.ID_KUNJUNGAN = k.ID_KUNJUNGAN
                      AND COALESCE(r4.STATUS_RESEP, '') <> 'Dibatalkan'
                ) AS FIRST_RESEP_ID
-        FROM KUNJUNGAN k
-        JOIN PASIEN p ON p.NO_RM = k.NO_RM
-        JOIN DOKTER d ON d.ID_DOKTER = k.ID_DOKTER
-        JOIN POLI pl ON pl.ID_POLI = d.ID_POLI
-        LEFT JOIN ANTRIAN a ON a.ID_ANTRIAN = k.ID_ANTRIAN
+        FROM kunjungan k
+        JOIN pasien p ON p.NO_RM = k.NO_RM
+        JOIN dokter d ON d.ID_DOKTER = k.ID_DOKTER
+        JOIN poli pl ON pl.ID_POLI = d.ID_POLI
+        LEFT JOIN antrian a ON a.ID_ANTRIAN = k.ID_ANTRIAN
         WHERE " . implode(' AND ', $where) . "
         ORDER BY
             (JUMLAH_RESEP > 0 OR UPPER(TRIM(COALESCE(k.STATUS_KUNJUNGAN, ''))) = 'SELESAI') DESC,
@@ -450,9 +450,9 @@ function get_kunjungan_belum_lunas($conn, string $keyword = '', int $id_kunjunga
         "SELECT r.ID_KUNJUNGAN, r.ID_RESEP, r.STATUS_RESEP,
                 o.NAMA_OBAT, o.SATUAN, o.HARGA, rd.JUMLAH, rd.ATURAN_PAKAI,
                 (rd.JUMLAH * o.HARGA) AS SUBTOTAL
-         FROM RESEP r
-         JOIN RESEP_DETAIL rd ON rd.ID_RESEP = r.ID_RESEP
-         JOIN OBAT o ON o.ID_OBAT = rd.ID_OBAT
+         FROM resep r
+         JOIN resep_detail rd ON rd.ID_RESEP = r.ID_RESEP
+         JOIN obat o ON o.ID_OBAT = rd.ID_OBAT
          WHERE r.ID_KUNJUNGAN IN ({$kids})
            AND COALESCE(r.STATUS_RESEP, '') <> 'Dibatalkan'
          ORDER BY r.ID_RESEP ASC, rd.ID_RESEP_DETAIL ASC"
@@ -493,7 +493,7 @@ function get_kunjungan_belum_lunas($conn, string $keyword = '', int $id_kunjunga
 }
 
 // =========================================================================
-// AJAX: CARI KUNJUNGAN PASIEN UMUM BELUM LUNAS BERDASARKAN NO. RM / NAMA / NIK
+// AJAX: CARI kunjungan pasien UMUM BELUM LUNAS BERDASARKAN NO. RM / NAMA / NIK
 // =========================================================================
 if (isset($_GET['cari_rm'])) {
     header('Content-Type: application/json; charset=utf-8');
@@ -503,7 +503,7 @@ if (isset($_GET['cari_rm'])) {
 }
 
 // =========================================================================
-// SIMPAN PEMBAYARAN (POST + PRG — KHUSUS PASIEN UMUM)
+// SIMPAN pembayaran (POST + PRG — KHUSUS pasien UMUM)
 // =========================================================================
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['simpan_pembayaran'])) {
     $transaksi = false;
@@ -528,21 +528,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['simpan_pembayaran']))
                    p.NAMA_PASIEN, COALESCE(d.BIAYA_JASA, 0) AS BIAYA_JASA,
                    COALESCE((
                        SELECT SUM(rd.JUMLAH * o.HARGA)
-                       FROM RESEP r
-                       JOIN RESEP_DETAIL rd ON rd.ID_RESEP = r.ID_RESEP
-                       JOIN OBAT o ON o.ID_OBAT = rd.ID_OBAT
+                       FROM resep r
+                       JOIN resep_detail rd ON rd.ID_RESEP = r.ID_RESEP
+                       JOIN obat o ON o.ID_OBAT = rd.ID_OBAT
                        WHERE r.ID_KUNJUNGAN = k.ID_KUNJUNGAN
                          AND COALESCE(r.STATUS_RESEP, '') <> 'Dibatalkan'
-                   ), 0) AS OBAT,
+                   ), 0) AS obat,
                    (
                        SELECT COUNT(*)
-                       FROM RESEP r2
+                       FROM resep r2
                        WHERE r2.ID_KUNJUNGAN = k.ID_KUNJUNGAN
                          AND COALESCE(r2.STATUS_RESEP, '') <> 'Dibatalkan'
                    ) AS ADA_RESEP
-            FROM KUNJUNGAN k
-            JOIN PASIEN p ON p.NO_RM = k.NO_RM
-            JOIN DOKTER d ON d.ID_DOKTER = k.ID_DOKTER
+            FROM kunjungan k
+            JOIN pasien p ON p.NO_RM = k.NO_RM
+            JOIN dokter d ON d.ID_DOKTER = k.ID_DOKTER
             WHERE k.ID_KUNJUNGAN = ?
             FOR UPDATE
         ");
@@ -557,14 +557,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['simpan_pembayaran']))
         }
 
         if (strcasecmp(trim((string) ($k['STATUS_KUNJUNGAN'] ?? '')), 'Batal') === 0) {
-            throw new Exception('Kunjungan berstatus Batal tidak dapat diproses pembayarannya.');
+            throw new Exception('kunjungan berstatus Batal tidak dapat diproses pembayarannya.');
         }
 
         if (strtoupper(trim((string) $k['JENIS_PEMBAYARAN'])) === 'BPJS') {
-            throw new Exception('Pasien kategori BPJS ditanggung otomatis (Bebas Kasir) dan tidak perlu diproses melalui kasir.');
+            throw new Exception('pasien kategori BPJS ditanggung otomatis (Bebas Kasir) dan tidak perlu diproses melalui kasir.');
         }
 
-        $cek_pb = mysqli_prepare($conn, 'SELECT ID_PEMBAYARAN, STATUS_BAYAR FROM PEMBAYARAN WHERE ID_KUNJUNGAN = ? ORDER BY ID_PEMBAYARAN DESC LIMIT 1 FOR UPDATE');
+        $cek_pb = mysqli_prepare($conn, 'SELECT ID_PEMBAYARAN, STATUS_BAYAR FROM pembayaran WHERE ID_KUNJUNGAN = ? ORDER BY ID_PEMBAYARAN DESC LIMIT 1 FOR UPDATE');
         mysqli_stmt_bind_param($cek_pb, 'i', $id);
         mysqli_stmt_execute($cek_pb);
         $existing_pb = mysqli_fetch_assoc(mysqli_stmt_get_result($cek_pb));
@@ -575,7 +575,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['simpan_pembayaran']))
         }
 
         $periksa = (float) $k['BIAYA_JASA'];
-        $obat    = (float) $k['OBAT'];
+        $obat    = (float) $k['obat'];
         $total   = $periksa + $obat;
 
         $akun = (int) (
@@ -587,7 +587,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['simpan_pembayaran']))
             ?? 0
         );
         if ($akun <= 0) {
-            $res_ak = @mysqli_query($conn, 'SELECT ID_AKUN FROM AKUN ORDER BY ID_AKUN ASC LIMIT 1');
+            $res_ak = @mysqli_query($conn, 'SELECT ID_AKUN FROM akun ORDER BY ID_AKUN ASC LIMIT 1');
             if ($res_ak && ($row_ak = mysqli_fetch_assoc($res_ak))) {
                 $akun = (int) $row_ak['ID_AKUN'];
             }
@@ -596,7 +596,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['simpan_pembayaran']))
         if ($existing_pb) {
             $id_pembayaran_baru = (int) $existing_pb['ID_PEMBAYARAN'];
             $upd = mysqli_prepare($conn, "
-                UPDATE PEMBAYARAN
+                UPDATE pembayaran
                 SET ID_AKUN = COALESCE(NULLIF(?, 0), ID_AKUN),
                     TANGGAL_BAYAR = CURDATE(),
                     BIAYA_PERIKSA = ?,
@@ -611,7 +611,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['simpan_pembayaran']))
             mysqli_stmt_close($upd);
         } else {
             $ins = mysqli_prepare($conn, "
-                INSERT INTO PEMBAYARAN
+                INSERT INTO pembayaran
                 (ID_AKUN, ID_KUNJUNGAN, TANGGAL_BAYAR, BIAYA_PERIKSA,
                  BIAYA_OBAT, TOTAL_BIAYA, METODE_BAYAR, STATUS_BAYAR)
                 VALUES (NULLIF(?, 0), ?, CURDATE(), ?, ?, ?, ?, 'Lunas')
@@ -629,7 +629,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['simpan_pembayaran']))
             ? ' Instalasi Farmasi kini dapat menyiapkan dan mencetak resep pasien.'
             : '';
 
-        $_SESSION['flash_success'] = "Pembayaran #P{$id_pembayaran_baru} atas nama {$k['NAMA_PASIEN']} ({$k['NO_RM']}) sebesar " . rp($total) . " berhasil disimpan (Lunas).{$info_farmasi}";
+        $_SESSION['flash_success'] = "pembayaran #P{$id_pembayaran_baru} atas nama {$k['NAMA_PASIEN']} ({$k['NO_RM']}) sebesar " . rp($total) . " berhasil disimpan (Lunas).{$info_farmasi}";
         $_SESSION['last_paid_id']  = $id_pembayaran_baru;
         redirect('pembayaran.php');
 
@@ -639,14 +639,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['simpan_pembayaran']))
         }
         error_log($e->getMessage());
         $_SESSION['flash_error'] = $e instanceof mysqli_sql_exception
-            ? 'Pembayaran gagal diproses (Kendala Database: ' . $e->getMessage() . ').'
+            ? 'pembayaran gagal diproses (Kendala Database: ' . $e->getMessage() . ').'
             : $e->getMessage();
         redirect('pembayaran.php');
     }
 }
 
 // =========================================================================
-// AMBIL DATA UNTUK TAMPILAN (ANTRIAN TAGIHAN UMUM, RINGKASAN, RIWAYAT)
+// AMBIL DATA UNTUK TAMPILAN (antrian TAGIHAN UMUM, RINGKASAN, RIWAYAT)
 // =========================================================================
 $antrean_tagihan     = get_kunjungan_belum_lunas($conn);
 $preselect_kunjungan = (int) ($_GET['id_kunjungan'] ?? 0);
@@ -656,7 +656,7 @@ $ringkasan = mysqli_fetch_assoc(mysqli_query($conn, "
     SELECT COUNT(*) AS transaksi,
            COALESCE(SUM(TOTAL_BIAYA), 0) AS pendapatan,
            COALESCE(SUM(STATUS_BAYAR = 'Lunas'), 0) AS lunas
-    FROM PEMBAYARAN
+    FROM pembayaran
     WHERE TANGGAL_BAYAR >= DATE_FORMAT(CURDATE(), '%Y-%m-01')
       AND TANGGAL_BAYAR < DATE_FORMAT(CURDATE() + INTERVAL 1 MONTH, '%Y-%m-01')
 "));
@@ -666,11 +666,11 @@ $cari    = trim((string) ($_GET['keyword'] ?? ''));
 
 $sql_riwayat = "
     SELECT pb.*, p.NAMA_PASIEN, p.NO_RM, k.JENIS_PEMBAYARAN, d.NAMA_DOKTER, pl.NAMA_POLI
-    FROM PEMBAYARAN pb
-    JOIN KUNJUNGAN k ON k.ID_KUNJUNGAN = pb.ID_KUNJUNGAN
-    JOIN PASIEN p ON p.NO_RM = k.NO_RM
-    JOIN DOKTER d ON d.ID_DOKTER = k.ID_DOKTER
-    JOIN POLI pl ON pl.ID_POLI = d.ID_POLI
+    FROM pembayaran pb
+    JOIN kunjungan k ON k.ID_KUNJUNGAN = pb.ID_KUNJUNGAN
+    JOIN pasien p ON p.NO_RM = k.NO_RM
+    JOIN dokter d ON d.ID_DOKTER = k.ID_DOKTER
+    JOIN poli pl ON pl.ID_POLI = d.ID_POLI
     WHERE pb.STATUS_BAYAR = 'Lunas'
 ";
 
@@ -708,8 +708,8 @@ require_once __DIR__ . '/../includes/sidebar.php';
     <header class="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-6 text-slate-800 shadow-sm">
         <div>
             <p class="text-sm text-slate-500">Keuangan &amp; Kasir Klinik</p>
-            <h1 class="text-2xl font-bold text-slate-900">Manajemen Pembayaran</h1>
-            <p class="mt-0.5 text-xs text-slate-500">Pelunasan pasien <b>Umum</b> membuka akses penyiapan &amp; cetak resep di Instalasi Farmasi. Pasien <b>BPJS</b> bebas kasir dan otomatis tercatat lunas (Rp 0).</p>
+            <h1 class="text-2xl font-bold text-slate-900">Manajemen pembayaran</h1>
+            <p class="mt-0.5 text-xs text-slate-500">Pelunasan pasien <b>Umum</b> membuka akses penyiapan &amp; cetak resep di Instalasi Farmasi. pasien <b>BPJS</b> bebas kasir dan otomatis tercatat lunas (Rp 0).</p>
         </div>
         <div class="flex flex-wrap gap-2">
             <a href="obat.php?tab=resep"
@@ -718,7 +718,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
             </a>
             <button type="button" onclick="document.getElementById('formBayar').scrollIntoView({behavior:'smooth'})"
                 class="rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-teal-800">
-                + Input Pembayaran
+                + Input pembayaran
             </button>
         </div>
     </header>
@@ -747,7 +747,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
     <!-- RINGKASAN (UMUM + BPJS REAL-TIME) -->
     <section class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <p class="text-xs font-medium uppercase tracking-wider text-amber-600">Menunggu Pembayaran</p>
+            <p class="text-xs font-medium uppercase tracking-wider text-amber-600">Menunggu pembayaran</p>
             <p class="mt-2 text-2xl font-bold text-amber-600"><?= count($antrean_tagihan) ?> <span class="text-xs font-normal text-slate-500">kunjungan Umum</span></p>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -768,7 +768,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
     <section class="mb-7 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-6 py-4">
             <div>
-                <h2 class="text-base font-bold text-slate-900">Antrean Tagihan Pasien Umum (Belum Lunas)</h2>
+                <h2 class="text-base font-bold text-slate-900">Antrean Tagihan pasien Umum (Belum Lunas)</h2>
                 <p class="text-xs text-slate-500">Urutan prioritas otomatis (<b>FIFO</b>): siapa yang lebih dulu diresepkan dokter langsung masuk ke urutan paling atas.</p>
             </div>
             <input type="text" id="cariAntreanBayar" onkeyup="filterAntreanBayar()" placeholder="Filter No. RM, nama, dokter..."
@@ -781,9 +781,9 @@ require_once __DIR__ . '/../includes/sidebar.php';
                     <tr>
                         <th class="px-5 py-3">Prioritas</th>
                         <th class="px-5 py-3">Tanggal &amp; Antrean</th>
-                        <th class="px-5 py-3">Pasien &amp; Kategori</th>
-                        <th class="px-5 py-3">Poli &amp; Dokter</th>
-                        <th class="px-5 py-3">Status Periksa &amp; Resep</th>
+                        <th class="px-5 py-3">pasien &amp; Kategori</th>
+                        <th class="px-5 py-3">poli &amp; dokter</th>
+                        <th class="px-5 py-3">Status Periksa &amp; resep</th>
                         <th class="px-5 py-3 text-right">Total Tagihan</th>
                         <th class="px-5 py-3 text-center">Aksi</th>
                     </tr>
@@ -857,7 +857,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
                                 <td class="whitespace-nowrap px-5 py-3.5 text-right">
                                     <div class="font-bold text-slate-900"><?= rp($total_tagihan) ?></div>
                                     <div class="text-[11px] text-slate-500">
-                                        Jasa <?= rp($a['periksa']) ?> + Obat <?= rp($a['obat']) ?>
+                                        Jasa <?= rp($a['periksa']) ?> + obat <?= rp($a['obat']) ?>
                                     </div>
                                 </td>
                                 <td class="whitespace-nowrap px-5 py-3.5 text-center">
@@ -874,11 +874,11 @@ require_once __DIR__ . '/../includes/sidebar.php';
         </div>
     </section>
 
-    <!-- FORM PEMBAYARAN -->
+    <!-- FORM pembayaran -->
     <section id="formBayar" class="mb-7 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
         <div class="mb-5 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
             <div>
-                <h2 class="text-base font-bold text-slate-900">Input Pembayaran Baru (Pasien Umum)</h2>
+                <h2 class="text-base font-bold text-slate-900">Input pembayaran Baru (pasien Umum)</h2>
                 <p class="text-xs text-slate-500">Cari No. RM / Nama / NIK pasien Umum atau pilih langsung dari daftar antrean di atas.</p>
             </div>
             <button type="button" onclick="resetFormPembayaran()"
@@ -893,7 +893,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
 
             <div class="grid gap-4 md:grid-cols-2">
                 <div>
-                    <label for="nomorRM" class="mb-1.5 block text-xs font-semibold text-slate-700">Cari Pasien Umum (No. RM / Nama / NIK)</label>
+                    <label for="nomorRM" class="mb-1.5 block text-xs font-semibold text-slate-700">Cari pasien Umum (No. RM / Nama / NIK)</label>
                     <div class="flex gap-2">
                         <input id="nomorRM" type="text" autocomplete="off"
                             onkeydown="if(event.key === 'Enter'){ event.preventDefault(); cariPasien(); }"
@@ -908,7 +908,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
                 </div>
 
                 <div>
-                    <label for="kunjungan" class="mb-1.5 block text-xs font-semibold text-slate-700">Pilih Kunjungan Belum Dibayar <span class="text-rose-500">*</span></label>
+                    <label for="kunjungan" class="mb-1.5 block text-xs font-semibold text-slate-700">Pilih kunjungan Belum Dibayar <span class="text-rose-500">*</span></label>
                     <select name="id_kunjungan" id="kunjungan" required
                         class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-teal-600">
                         <option value="">-- Pilih atau cari kunjungan pasien --</option>
@@ -921,17 +921,17 @@ require_once __DIR__ . '/../includes/sidebar.php';
                 <b>Perhatian:</b> Status kunjungan pasien ini masih dalam pemeriksaan dokter. Pastikan dokter sudah selesai menginput resep sebelum pelunasan agar biaya obat ikut terhitung.
             </div>
 
-            <!-- RINCIAN ITEM OBAT DARI RESEP DOKTER -->
+            <!-- RINCIAN ITEM obat DARI resep dokter -->
             <div id="boxRincianObat" class="hidden rounded-xl border border-slate-200 bg-slate-50/70 p-4">
                 <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                    <span class="text-xs font-bold uppercase tracking-wider text-slate-700">Rincian Obat dari Resep Dokter</span>
+                    <span class="text-xs font-bold uppercase tracking-wider text-slate-700">Rincian obat dari resep dokter</span>
                     <span id="badgeInfoResepForm" class="rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 text-[11px] font-semibold text-teal-800">-</span>
                 </div>
                 <div class="overflow-x-auto rounded-lg border border-slate-200 bg-white">
                     <table class="w-full text-left text-xs">
                         <thead class="border-b border-slate-200 bg-slate-100 uppercase text-slate-600">
                             <tr>
-                                <th class="px-3 py-2">Nama Obat</th>
+                                <th class="px-3 py-2">Nama obat</th>
                                 <th class="px-3 py-2 text-center">Jumlah</th>
                                 <th class="px-3 py-2 text-right">Harga Satuan</th>
                                 <th class="px-3 py-2 text-right">Subtotal</th>
@@ -944,27 +944,27 @@ require_once __DIR__ . '/../includes/sidebar.php';
 
             <div class="grid gap-4 md:grid-cols-3">
                 <div class="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                    <p class="text-xs text-slate-500">Biaya Pemeriksaan Dokter</p>
+                    <p class="text-xs text-slate-500">Biaya Pemeriksaan dokter</p>
                     <b id="periksa" class="mt-1.5 block text-lg text-slate-900">Rp 0</b>
                 </div>
                 <div class="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                    <p class="text-xs text-slate-500">Biaya Obat &amp; Resep</p>
+                    <p class="text-xs text-slate-500">Biaya obat &amp; resep</p>
                     <b id="obat" class="mt-1.5 block text-lg text-slate-900">Rp 0</b>
                 </div>
                 <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
-                    <p class="text-xs font-medium text-emerald-800">Total Pembayaran</p>
+                    <p class="text-xs font-medium text-emerald-800">Total pembayaran</p>
                     <b id="total" class="mt-1 block text-2xl text-emerald-800">Rp 0</b>
                     <small id="jenis" class="text-[11px] font-medium text-emerald-700"></small>
                 </div>
             </div>
 
             <div id="infoSinkronFarmasi" class="hidden rounded-xl border border-teal-200 bg-teal-50/70 px-4 py-3 text-xs text-teal-900">
-                Setelah pembayaran ini disimpan sebagai <b>Lunas</b>, bagian Instalasi Farmasi otomatis dapat menyiapkan dan mencetak resep pasien di menu <b>Obat &amp; Resep</b>.
+                Setelah pembayaran ini disimpan sebagai <b>Lunas</b>, bagian Instalasi Farmasi otomatis dapat menyiapkan dan mencetak resep pasien di menu <b>obat &amp; resep</b>.
             </div>
 
             <div class="flex flex-wrap items-end gap-4 pt-1">
                 <div class="w-full max-w-xs">
-                    <label for="metodeSelect" class="mb-1.5 block text-xs font-semibold text-slate-700">Metode Pembayaran <span class="text-rose-500">*</span></label>
+                    <label for="metodeSelect" class="mb-1.5 block text-xs font-semibold text-slate-700">Metode pembayaran <span class="text-rose-500">*</span></label>
                     <input type="hidden" name="metode_bayar" id="metodeHidden" value="Tunai">
                     <select id="metodeSelect" onchange="ubahMetodeBayar(this.value)"
                         class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-teal-600">
@@ -989,7 +989,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
 
                 <button type="submit" id="btnSimpanBayar"
                     class="rounded-lg bg-emerald-700 px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-800">
-                    Simpan Pembayaran (Lunas)
+                    Simpan pembayaran (Lunas)
                 </button>
             </div>
         </form>
@@ -997,7 +997,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
 
     <!-- FILTER RIWAYAT -->
     <section class="mb-5 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 class="mb-3 text-sm font-bold text-slate-800">Filter Riwayat Pembayaran</h2>
+        <h2 class="mb-3 text-sm font-bold text-slate-800">Filter Riwayat pembayaran</h2>
         <form method="GET" class="grid gap-3 md:grid-cols-4">
             <input name="keyword" value="<?= e($cari) ?>" placeholder="Cari nama pasien atau No. RM..."
                 class="rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-teal-600 md:col-span-2">
@@ -1016,10 +1016,10 @@ require_once __DIR__ . '/../includes/sidebar.php';
         </form>
     </section>
 
-    <!-- RIWAYAT PEMBAYARAN (UMUM + BPJS OTOMATIS) -->
+    <!-- RIWAYAT pembayaran (UMUM + BPJS OTOMATIS) -->
     <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         <div class="border-b border-slate-200 px-6 py-4">
-            <h2 class="text-base font-bold text-slate-900">Riwayat Pembayaran Lunas</h2>
+            <h2 class="text-base font-bold text-slate-900">Riwayat pembayaran Lunas</h2>
             <p class="text-xs text-slate-500">Mencakup pelunasan pasien <b>Umum</b> serta verifikasi otomatis pasien <b>BPJS (Rp 0)</b>. Kuitansi A4 dan struk 80mm dapat dicetak langsung di halaman ini.</p>
         </div>
 
@@ -1027,7 +1027,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
             <table class="w-full text-left text-sm">
                 <thead class="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-600">
                     <tr>
-                        <?php foreach (['ID', 'Tanggal', 'Pasien', 'Biaya Periksa', 'Biaya Obat', 'Total', 'Metode', 'Status', 'Aksi'] as $h): ?>
+                        <?php foreach (['ID', 'Tanggal', 'pasien', 'Biaya Periksa', 'Biaya obat', 'Total', 'Metode', 'Status', 'Aksi'] as $h): ?>
                             <th class="whitespace-nowrap px-5 py-3.5"><?= $h ?></th>
                         <?php endforeach; ?>
                     </tr>
@@ -1064,7 +1064,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
                         </td>
                         <td class="whitespace-nowrap px-5 py-4">
                             <div class="inline-flex items-center gap-1.5">
-                                <button type="button" onclick="cetakPembayaranLangsung(<?= $id_pb ?>, 'a4')" title="Cetak Kuitansi Pembayaran A4"
+                                <button type="button" onclick="cetakPembayaranLangsung(<?= $id_pb ?>, 'a4')" title="Cetak Kuitansi pembayaran A4"
                                     class="inline-flex items-center gap-1 rounded-lg border border-blue-300 bg-blue-50 px-2.5 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100">
                                     <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
                                     Kuitansi A4
@@ -1179,7 +1179,7 @@ function pilihAntreanTagihan(idKunjungan) {
     if (!target) return;
 
     document.getElementById('nomorRM').value         = target.rm;
-    document.getElementById('infoPasien').textContent = `Pasien terpilih (Prioritas #${target.urutan}): ${target.nama} (${target.rm}) • ${target.poli}`;
+    document.getElementById('infoPasien').textContent = `pasien terpilih (Prioritas #${target.urutan}): ${target.nama} (${target.rm}) • ${target.poli}`;
     isiDropdownKunjungan(dataKunjungan, target.id);
     document.getElementById('formBayar').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -1204,7 +1204,7 @@ async function cariPasien() {
 
         if (!dataKunjungan.length) {
             pilih.innerHTML  = '<option value="">-- Tidak ada kunjungan Umum belum dibayar --</option>';
-            info.textContent = 'Pasien tidak ditemukan, sudah Lunas, atau merupakan pasien BPJS (otomatis Lunas Rp 0).';
+            info.textContent = 'pasien tidak ditemukan, sudah Lunas, atau merupakan pasien BPJS (otomatis Lunas Rp 0).';
             resetBiaya();
             return;
         }
@@ -1252,7 +1252,7 @@ pilih.addEventListener('change', () => {
     document.getElementById('periksa').textContent = rupiah(d.periksa);
     document.getElementById('obat').textContent    = rupiah(d.obat);
     document.getElementById('total').textContent   = rupiah(total);
-    document.getElementById('jenis').textContent   = 'Kategori Umum • Pembayaran mandiri pasien';
+    document.getElementById('jenis').textContent   = 'Kategori Umum • pembayaran mandiri pasien';
 
     const belumSelesai = String(d.status_kunjungan || '').toLowerCase() !== 'selesai';
     document.getElementById('warnBelumSelesai').classList.toggle('hidden', !belumSelesai);
@@ -1265,7 +1265,7 @@ pilih.addEventListener('change', () => {
     const infoFarm  = document.getElementById('infoSinkronFarmasi');
 
     if (Array.isArray(d.items_obat) && d.items_obat.length > 0) {
-        badgeRsp.textContent = d.info_resep || 'Resep Dokter';
+        badgeRsp.textContent = d.info_resep || 'resep dokter';
         tbodyObat.innerHTML  = d.items_obat.map(it => `
             <tr>
                 <td class="px-3 py-2 font-medium text-slate-900">
