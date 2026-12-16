@@ -82,7 +82,7 @@ function getNamaPetugasAktif(): string
             return trim($val);
         }
     }
-    return 'Petugas Data Pasien';
+    return 'Petugas Data pasien';
 }
 
 /**
@@ -114,8 +114,8 @@ function getRiwayatKunjunganByNoRm($conn, string $noRm): array
 
     $stmtFallback = mysqli_prepare($conn, '
         SELECT p.NO_RM, p.NAMA_PASIEN, k.TANGGAL_KUNJUNGAN, k.KELUHAN, k.DIAGNOSIS, k.STATUS_KUNJUNGAN
-        FROM PASIEN p
-        JOIN KUNJUNGAN k ON p.NO_RM = k.NO_RM
+        FROM pasien p
+        JOIN kunjungan k ON p.NO_RM = k.NO_RM
         WHERE p.NO_RM = ?
         ORDER BY k.TANGGAL_KUNJUNGAN DESC
     ');
@@ -227,11 +227,11 @@ function validasiDataPasien(array $input): ?array
  */
 function buatNomorRM($conn): string
 {
-    $res  = mysqli_query($conn, "SELECT NO_RM FROM PASIEN WHERE NO_RM REGEXP '^RM[0-9]+$' ORDER BY CAST(SUBSTRING(NO_RM, 3) AS UNSIGNED) DESC LIMIT 1");
+    $res  = mysqli_query($conn, "SELECT NO_RM FROM pasien WHERE NO_RM REGEXP '^RM[0-9]+$' ORDER BY CAST(SUBSTRING(NO_RM, 3) AS UNSIGNED) DESC LIMIT 1");
     $data = $res ? mysqli_fetch_assoc($res) : null;
     $no   = $data ? ((int) substr($data['NO_RM'], 2)) + 1 : 1;
 
-    $stmt = mysqli_prepare($conn, 'SELECT 1 FROM PASIEN WHERE NO_RM = ? LIMIT 1');
+    $stmt = mysqli_prepare($conn, 'SELECT 1 FROM pasien WHERE NO_RM = ? LIMIT 1');
     do {
         $noRM = 'RM' . str_pad((string) $no, 3, '0', STR_PAD_LEFT);
         mysqli_stmt_bind_param($stmt, 's', $noRM);
@@ -247,7 +247,7 @@ function buatNomorRM($conn): string
 }
 
 // =========================================================================
-// AJAX ENDPOINT: RIWAYAT KUNJUNGAN PASIEN (STORED PROCEDURE)
+// AJAX ENDPOINT: RIWAYAT kunjungan pasien (STORED PROCEDURE)
 // =========================================================================
 if (isset($_GET['ajax_riwayat']) && trim((string) $_GET['ajax_riwayat']) !== '') {
     header('Content-Type: application/json; charset=utf-8');
@@ -258,11 +258,11 @@ if (isset($_GET['ajax_riwayat']) && trim((string) $_GET['ajax_riwayat']) !== '')
 }
 
 // =========================================================================
-// MODE CETAK REKAM MEDIS FISIK & KARTU PASIEN (1 LEMBAR A4 VIA HIDDEN IFRAME)
+// MODE CETAK REKAM MEDIS FISIK & KARTU pasien (1 LEMBAR A4 VIA HIDDEN IFRAME)
 // =========================================================================
 if (isset($_GET['cetak']) && trim((string) $_GET['cetak']) !== '') {
     $cetakRM   = trim((string) $_GET['cetak']);
-    $stmtCetak = mysqli_prepare($conn, 'SELECT NO_RM, NIK, NAMA_PASIEN, JENIS_KELAMIN, TANGGAL_LAHIR, GOLONGAN_DARAH, ALAMAT, NO_BPJS FROM PASIEN WHERE NO_RM = ? LIMIT 1');
+    $stmtCetak = mysqli_prepare($conn, 'SELECT NO_RM, NIK, NAMA_PASIEN, JENIS_KELAMIN, TANGGAL_LAHIR, GOLONGAN_DARAH, ALAMAT, NO_BPJS FROM pasien WHERE NO_RM = ? LIMIT 1');
     mysqli_stmt_bind_param($stmtCetak, 's', $cetakRM);
     mysqli_stmt_execute($stmtCetak);
     $pasienCetak = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtCetak));
@@ -281,7 +281,7 @@ if (isset($_GET['cetak']) && trim((string) $_GET['cetak']) !== '') {
     $punyaBPJS     = trim((string) ($pasienCetak['NO_BPJS'] ?? '')) !== '';
     $statusJaminan = $punyaBPJS
         ? 'Peserta BPJS Kesehatan (No. Kartu: ' . $pasienCetak['NO_BPJS'] . ')'
-        : 'Pasien Umum / Mandiri';
+        : 'pasien Umum / Mandiri';
     $barcodeSvg    = renderBarcodeCode128Svg((string) $pasienCetak['NO_RM']);
     ?>
 <!DOCTYPE html>
@@ -623,8 +623,8 @@ if (isset($_GET['cetak']) && trim((string) $_GET['cetak']) !== '') {
                     </div>
                     <div>
                         <h1 class="kop-title sans">Klinik Pratama Rawat Jalan</h1>
-                        <p class="kop-sub sans">Unit Rekam Medis &amp; Pendaftaran Pasien Terpadu</p>
-                        <p class="kop-sub sans">Pelayanan Poli Umum, Pemeriksaan Dokter &amp; Instalasi Farmasi</p>
+                        <p class="kop-sub sans">Unit Rekam Medis &amp; Pendaftaran pasien Terpadu</p>
+                        <p class="kop-sub sans">Pelayanan poli Umum, Pemeriksaan dokter &amp; Instalasi Farmasi</p>
                     </div>
                 </div>
                 <div class="kop-meta sans">
@@ -635,25 +635,25 @@ if (isset($_GET['cetak']) && trim((string) $_GET['cetak']) !== '') {
             </header>
 
             <div class="doc-heading sans">
-                <h2>Surat Identitas &amp; Kartu Rekam Medis Pasien</h2>
-                <p>Dokumen Resmi Pendaftaran Pasien &amp; Identitas Rekam Medis Rawat Jalan (Format A4)</p>
+                <h2>Surat Identitas &amp; Kartu Rekam Medis pasien</h2>
+                <p>Dokumen Resmi Pendaftaran pasien &amp; Identitas Rekam Medis Rawat Jalan (Format A4)</p>
             </div>
 
             <div class="kartu-wrapper sans">
                 <div class="kartu-cut-hint">
-                    <span>&#9986; Potongan Kartu Identitas Berobat Pasien (Simpan / Lampirkan pada Map RM)</span>
+                    <span>&#9986; Potongan Kartu Identitas Berobat pasien (Simpan / Lampirkan pada Map RM)</span>
                     <span>Status: <strong><?= $punyaBPJS ? 'BPJS' : 'UMUM' ?></strong></span>
                 </div>
                 <div class="kartu-pasien">
                     <div class="kartu-header">
-                        <span class="kartu-header-title">Kartu Berobat &amp; Identitas Pasien</span>
+                        <span class="kartu-header-title">Kartu Berobat &amp; Identitas pasien</span>
                         <span class="kartu-header-badge mono">NO. RM: <?= e($pasienCetak['NO_RM']) ?></span>
                     </div>
                     <div class="kartu-body">
                         <div class="kartu-info">
                             <table class="kartu-info-table">
                                 <tr>
-                                    <td class="lbl">Nama Pasien</td>
+                                    <td class="lbl">Nama pasien</td>
                                     <td class="sep">:</td>
                                     <td><strong><?= e(strtoupper($pasienCetak['NAMA_PASIEN'])) ?></strong></td>
                                 </tr>
@@ -670,7 +670,7 @@ if (isset($_GET['cetak']) && trim((string) $_GET['cetak']) !== '') {
                                 <tr>
                                     <td class="lbl">Gol. Darah / BPJS</td>
                                     <td class="sep">:</td>
-                                    <td>Gol. <?= e($pasienCetak['GOLONGAN_DARAH'] ?: '-') ?> &bull; <?= e($punyaBPJS ? 'BPJS: ' . $pasienCetak['NO_BPJS'] : 'Pasien Umum') ?></td>
+                                    <td>Gol. <?= e($pasienCetak['GOLONGAN_DARAH'] ?: '-') ?> &bull; <?= e($punyaBPJS ? 'BPJS: ' . $pasienCetak['NO_BPJS'] : 'pasien Umum') ?></td>
                                 </tr>
                                 <tr>
                                     <td class="lbl">Alamat</td>
@@ -689,7 +689,7 @@ if (isset($_GET['cetak']) && trim((string) $_GET['cetak']) !== '') {
                 </div>
             </div>
 
-            <div class="section-bar sans">I. Data Induk Identitas Pasien</div>
+            <div class="section-bar sans">I. Data Induk Identitas pasien</div>
             <table class="table-identitas">
                 <tr>
                     <td class="field-label sans">Nomor Rekam Medis</td>
@@ -704,7 +704,7 @@ if (isset($_GET['cetak']) && trim((string) $_GET['cetak']) !== '') {
                     <td class="field-val"><?= e(tanggalIndo((string) $pasienCetak['TANGGAL_LAHIR'])) ?></td>
                 </tr>
                 <tr>
-                    <td class="field-label sans">Nama Lengkap Pasien</td>
+                    <td class="field-label sans">Nama Lengkap pasien</td>
                     <td class="field-val"><strong><?= e($pasienCetak['NAMA_PASIEN']) ?></strong></td>
                     <td class="field-label sans">Usia Terdaftar</td>
                     <td class="field-val"><?= e($usiaTeks) ?></td>
@@ -726,7 +726,7 @@ if (isset($_GET['cetak']) && trim((string) $_GET['cetak']) !== '') {
                 <strong>Catatan Unit Pendaftaran &amp; Rekam Medis:</strong>
                 <ul>
                     <li>Nomor Rekam Medis (<strong><?= e($pasienCetak['NO_RM']) ?></strong>) bersifat permanen dan digunakan sebagai identitas tunggal seluruh riwayat pelayanan medis pasien di klinik.</li>
-                    <li>Pasien wajib membawa kartu identitas berobat atau menunjukkan Nomor Rekam Medis setiap kali melakukan pendaftaran antrean poliklinik.</li>
+                    <li>pasien wajib membawa kartu identitas berobat atau menunjukkan Nomor Rekam Medis setiap kali melakukan pendaftaran antrean poliklinik.</li>
                     <li>Seluruh data identitas pasien di atas telah diverifikasi sesuai kartu identitas resmi yang diserahkan pada saat pendaftaran.</li>
                 </ul>
             </div>
@@ -740,7 +740,7 @@ if (isset($_GET['cetak']) && trim((string) $_GET['cetak']) !== '') {
             <div class="ttd-grid sans">
                 <div class="ttd-box">
                     <p style="margin:0;">Mengetahui / Tanda Tangan,</p>
-                    <p class="ttd-role">Pasien / Keluarga Pasien</p>
+                    <p class="ttd-role">pasien / Keluarga pasien</p>
                     <div class="ttd-space"></div>
                     <p class="ttd-name"><?= e($pasienCetak['NAMA_PASIEN']) ?></p>
                     <p class="ttd-sub">No. RM: <?= e($pasienCetak['NO_RM']) ?></p>
@@ -748,7 +748,7 @@ if (isset($_GET['cetak']) && trim((string) $_GET['cetak']) !== '') {
 
                 <div class="ttd-box">
                     <p style="margin:0;">Diterbitkan pada: <?= e($tanggalCetak) ?></p>
-                    <p class="ttd-role">Petugas Data Pasien</p>
+                    <p class="ttd-role">Petugas Data pasien</p>
                     <div class="ttd-space">
                         <span class="stempel-verified">Terverifikasi Sistem Klinik</span>
                     </div>
@@ -775,7 +775,7 @@ if (isset($_GET['cetak']) && trim((string) $_GET['cetak']) !== '') {
 }
 
 // =========================================================================
-// MODE HALAMAN UTAMA DATA PASIEN
+// MODE HALAMAN UTAMA DATA pasien
 // =========================================================================
 if (empty($_SESSION['csrf_pasien'])) {
     $_SESSION['csrf_pasien'] = bin2hex(random_bytes(32));
@@ -800,7 +800,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($aksi === 'tambah') {
             $noRM = buatNomorRM($conn);
             $stmt = mysqli_prepare($conn, '
-                INSERT INTO PASIEN (NO_RM, NIK, NAMA_PASIEN, JENIS_KELAMIN, TANGGAL_LAHIR, GOLONGAN_DARAH, ALAMAT, NO_BPJS)
+                INSERT INTO pasien (NO_RM, NIK, NAMA_PASIEN, JENIS_KELAMIN, TANGGAL_LAHIR, GOLONGAN_DARAH, ALAMAT, NO_BPJS)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ');
             if ($stmt) {
@@ -817,7 +817,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $valid['no_bpjs']
                 );
                 if (mysqli_stmt_execute($stmt)) {
-                    flashPasien('success', "Pasien berhasil ditambahkan dengan No. RM {$noRM}.");
+                    flashPasien('success', "pasien berhasil ditambahkan dengan No. RM {$noRM}.");
                 } else {
                     flashPasien('error', 'Gagal menambahkan pasien. NIK atau nomor BPJS mungkin sudah terdaftar.');
                 }
@@ -832,7 +832,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 redirect('pasien.php');
             }
             $stmt = mysqli_prepare($conn, '
-                UPDATE PASIEN
+                UPDATE pasien
                 SET NIK = ?, NAMA_PASIEN = ?, JENIS_KELAMIN = ?, TANGGAL_LAHIR = ?, GOLONGAN_DARAH = ?, ALAMAT = ?, NO_BPJS = ?
                 WHERE NO_RM = ?
             ');
@@ -864,7 +864,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($aksi === 'hapus') {
         $noRM = trim((string) ($_POST['no_rm'] ?? ''));
-        $stmt = mysqli_prepare($conn, 'DELETE FROM PASIEN WHERE NO_RM = ?');
+        $stmt = mysqli_prepare($conn, 'DELETE FROM pasien WHERE NO_RM = ?');
         if ($stmt) {
             mysqli_stmt_bind_param($stmt, 's', $noRM);
             if (mysqli_stmt_execute($stmt)) {
@@ -873,7 +873,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     mysqli_stmt_affected_rows($stmt) > 0 ? 'Data pasien berhasil dihapus.' : 'Data pasien tidak ditemukan.'
                 );
             } else {
-                flashPasien('error', 'Pasien tidak dapat dihapus karena masih memiliki data kunjungan atau antrean terkait.');
+                flashPasien('error', 'pasien tidak dapat dihapus karena masih memiliki data kunjungan atau antrean terkait.');
             }
             mysqli_stmt_close($stmt);
         } else {
@@ -888,7 +888,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // Pencarian & daftar pasien
 $keyword = trim((string) ($_GET['cari'] ?? ''));
-$sql     = 'SELECT NO_RM, NIK, NAMA_PASIEN, JENIS_KELAMIN, TANGGAL_LAHIR, GOLONGAN_DARAH, ALAMAT, NO_BPJS FROM PASIEN';
+$sql     = 'SELECT NO_RM, NIK, NAMA_PASIEN, JENIS_KELAMIN, TANGGAL_LAHIR, GOLONGAN_DARAH, ALAMAT, NO_BPJS FROM pasien';
 
 if ($keyword !== '') {
     $sql .= ' WHERE NO_RM LIKE ? OR NIK LIKE ? OR NAMA_PASIEN LIKE ?';
@@ -906,13 +906,13 @@ mysqli_stmt_close($stmtPasien);
 
 $dataStatistik = mysqli_fetch_assoc(mysqli_query($conn, "
     SELECT COUNT(*) AS total, SUM(JENIS_KELAMIN = 'L') AS laki, SUM(JENIS_KELAMIN = 'P') AS perempuan
-    FROM PASIEN
+    FROM pasien
 "));
 
 $flash = $_SESSION['flash_pasien'] ?? null;
 unset($_SESSION['flash_pasien']);
 
-$page_title = 'Data Pasien';
+$page_title = 'Data pasien';
 require_once __DIR__ . '/../includes/header.php';
 require_once __DIR__ . '/../includes/sidebar.php';
 ?>
@@ -923,7 +923,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
     <div class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
             <p class="text-sm text-slate-500">Manajemen Klinik</p>
-            <h1 class="text-2xl font-bold text-slate-800">Data Pasien</h1>
+            <h1 class="text-2xl font-bold text-slate-800">Data pasien</h1>
             <p class="mt-1 text-sm text-slate-500">
                 Kelola data pendaftaran, informasi pasien klinik, serta cetak kartu &amp; lembar rekam medis A4.
             </p>
@@ -931,7 +931,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
 
         <button type="button" onclick="bukaTambah()"
             class="rounded-lg bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700">
-            + Tambah Pasien
+            + Tambah pasien
         </button>
     </div>
 
@@ -945,24 +945,24 @@ require_once __DIR__ . '/../includes/sidebar.php';
     <!-- Statistik -->
     <div class="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <p class="text-sm text-slate-500">Total Pasien</p>
+            <p class="text-sm text-slate-500">Total pasien</p>
             <h2 class="mt-2 text-3xl font-bold text-slate-800"><?= e($dataStatistik['total'] ?? 0) ?></h2>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <p class="text-sm text-slate-500">Pasien Laki-laki</p>
+            <p class="text-sm text-slate-500">pasien Laki-laki</p>
             <h2 class="mt-2 text-3xl font-bold text-blue-600"><?= e($dataStatistik['laki'] ?? 0) ?></h2>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <p class="text-sm text-slate-500">Pasien Perempuan</p>
+            <p class="text-sm text-slate-500">pasien Perempuan</p>
             <h2 class="mt-2 text-3xl font-bold text-pink-500"><?= e($dataStatistik['perempuan'] ?? 0) ?></h2>
         </div>
     </div>
 
-    <!-- Tabel Pasien -->
+    <!-- Tabel pasien -->
     <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         <div class="flex flex-col gap-3 border-b border-slate-200 p-5 sm:flex-row sm:items-center sm:justify-between">
             <div>
-                <h2 class="text-lg font-bold text-slate-800">Daftar Pasien</h2>
+                <h2 class="text-lg font-bold text-slate-800">Daftar pasien</h2>
                 <p class="text-sm text-slate-500">Data seluruh pasien yang terdaftar.</p>
             </div>
 
@@ -985,7 +985,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
                         <th class="px-5 py-4">No.</th>
                         <th class="px-5 py-4">No. RM</th>
                         <th class="px-5 py-4">NIK</th>
-                        <th class="px-5 py-4">Nama Pasien</th>
+                        <th class="px-5 py-4">Nama pasien</th>
                         <th class="px-5 py-4">Jenis Kelamin</th>
                         <th class="px-5 py-4">Tanggal Lahir</th>
                         <th class="px-5 py-4">Golongan Darah</th>
@@ -1022,7 +1022,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
                                             <span>Cetak RM</span>
                                         </button>
 
-                                        <button type="button" onclick="bukaEdit(this)" title="Edit Pasien" aria-label="Edit Pasien"
+                                        <button type="button" onclick="bukaEdit(this)" title="Edit pasien" aria-label="Edit pasien"
                                             class="rounded-lg bg-blue-100 p-2 text-blue-700 hover:bg-blue-200">
                                             <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24"
                                                 fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -1031,7 +1031,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
                                             </svg>
                                         </button>
 
-                                        <button type="button" onclick="bukaHapus(this)" title="Hapus Pasien" aria-label="Hapus Pasien"
+                                        <button type="button" onclick="bukaHapus(this)" title="Hapus pasien" aria-label="Hapus pasien"
                                             class="rounded-lg bg-red-100 p-2 text-red-700 hover:bg-red-200">
                                             <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24"
                                                 fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -1064,11 +1064,11 @@ require_once __DIR__ . '/../includes/sidebar.php';
 <iframe id="frameCetakRM" title="Cetak Rekam Medis A4"
     style="position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;"></iframe>
 
-<!-- MODAL FORM PASIEN (TAMBAH & EDIT TERPADU) -->
+<!-- MODAL FORM pasien (TAMBAH & EDIT TERPADU) -->
 <div id="modalFormPasien" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4">
     <div class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-white shadow-xl">
         <div class="flex items-center justify-between border-b p-5">
-            <h2 id="form_modal_title" class="text-lg font-bold text-slate-800">Tambah Pasien</h2>
+            <h2 id="form_modal_title" class="text-lg font-bold text-slate-800">Tambah pasien</h2>
             <button type="button" onclick="tutupModal('modalFormPasien')" class="text-2xl text-slate-400">&times;</button>
         </div>
 
@@ -1093,7 +1093,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
             </div>
 
             <div>
-                <label class="mb-1 block text-sm font-medium">Nama Pasien</label>
+                <label class="mb-1 block text-sm font-medium">Nama pasien</label>
                 <input type="text" id="form_nama" name="nama_pasien" maxlength="100" required
                     class="w-full rounded-lg border border-slate-300 px-4 py-2">
             </div>
@@ -1142,18 +1142,18 @@ require_once __DIR__ . '/../includes/sidebar.php';
                 <button type="button" onclick="tutupModal('modalFormPasien')" class="rounded-lg border px-4 py-2 text-sm">Batal</button>
                 <button type="submit" id="form_btn_submit"
                     class="rounded-lg bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-700">
-                    Simpan Pasien
+                    Simpan pasien
                 </button>
             </div>
         </form>
     </div>
 </div>
 
-<!-- MODAL DETAIL + RIWAYAT KUNJUNGAN (STORED PROCEDURE sp_riwayat_kunjungan_pasien) -->
+<!-- MODAL DETAIL + RIWAYAT kunjungan (STORED PROCEDURE sp_riwayat_kunjungan_pasien) -->
 <div id="modalDetail" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4">
     <div class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-white shadow-xl">
         <div class="flex items-center justify-between border-b p-5">
-            <h2 class="text-lg font-bold text-slate-800">Detail &amp; Riwayat Rekam Medis Pasien</h2>
+            <h2 class="text-lg font-bold text-slate-800">Detail &amp; Riwayat Rekam Medis pasien</h2>
             <button type="button" onclick="tutupModal('modalDetail')" class="text-2xl text-slate-400">&times;</button>
         </div>
 
@@ -1169,7 +1169,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
                     <p id="detail_nik" class="mt-1 break-all font-medium"></p>
                 </div>
                 <div>
-                    <p class="text-xs text-slate-500">Nama Pasien</p>
+                    <p class="text-xs text-slate-500">Nama pasien</p>
                     <p id="detail_nama" class="mt-1 font-medium"></p>
                 </div>
                 <div>
@@ -1195,10 +1195,10 @@ require_once __DIR__ . '/../includes/sidebar.php';
                 <p id="detail_alamat" class="mt-1 font-medium"></p>
             </div>
 
-            <!-- RIWAYAT KUNJUNGAN PASIEN (CALL sp_riwayat_kunjungan_pasien) -->
+            <!-- RIWAYAT kunjungan pasien (CALL sp_riwayat_kunjungan_pasien) -->
             <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
                 <div class="mb-2 flex items-center justify-between">
-                    <p class="text-xs font-bold uppercase tracking-wider text-slate-700">Riwayat Kunjungan &amp; Diagnosis</p>
+                    <p class="text-xs font-bold uppercase tracking-wider text-slate-700">Riwayat kunjungan &amp; Diagnosis</p>
                     <span class="font-mono text-[10px] text-teal-700">sp_riwayat_kunjungan_pasien</span>
                 </div>
                 <div class="overflow-x-auto rounded-lg border border-slate-200 bg-white">
@@ -1242,14 +1242,14 @@ require_once __DIR__ . '/../includes/sidebar.php';
 <div id="modalHapus" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4">
     <div class="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
         <div class="mb-4 flex items-center justify-between">
-            <h2 class="text-lg font-bold text-red-600">Hapus Pasien</h2>
+            <h2 class="text-lg font-bold text-red-600">Hapus pasien</h2>
             <button type="button" onclick="tutupModal('modalHapus')" class="text-2xl text-slate-400">&times;</button>
         </div>
 
         <p class="text-sm text-slate-600">Apakah kamu yakin ingin menghapus data pasien:</p>
         <p id="hapus_nama" class="my-3 font-bold text-slate-800"></p>
         <p class="mb-5 text-xs text-red-500">
-            Pasien yang masih memiliki data kunjungan atau antrean terkait tidak dapat dihapus.
+            pasien yang masih memiliki data kunjungan atau antrean terkait tidak dapat dihapus.
         </p>
 
         <form method="POST">
@@ -1331,8 +1331,8 @@ function bukaTambah() {
     document.getElementById('formPasien').reset();
     document.getElementById('form_aksi').value = 'tambah';
     document.getElementById('form_rm').value = '';
-    document.getElementById('form_modal_title').textContent = 'Tambah Pasien';
-    document.getElementById('form_btn_submit').textContent = 'Simpan Pasien';
+    document.getElementById('form_modal_title').textContent = 'Tambah pasien';
+    document.getElementById('form_btn_submit').textContent = 'Simpan pasien';
     document.getElementById('form_info_rm').classList.remove('hidden');
     document.getElementById('form_wrap_rm').classList.add('hidden');
     bukaModal('modalFormPasien');
@@ -1343,7 +1343,7 @@ function bukaEdit(btn) {
     if (!data) return;
 
     document.getElementById('form_aksi').value = 'edit';
-    document.getElementById('form_modal_title').textContent = 'Edit Data Pasien';
+    document.getElementById('form_modal_title').textContent = 'Edit Data pasien';
     document.getElementById('form_btn_submit').textContent = 'Simpan Perubahan';
     document.getElementById('form_info_rm').classList.add('hidden');
     document.getElementById('form_wrap_rm').classList.remove('hidden');
