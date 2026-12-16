@@ -19,7 +19,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt = mysqli_prepare(
             $conn,
             'SELECT ID_AKUN, ID_ROLE, USERNAME, PASSWORD, NAMA_LENGKAP
-             FROM AKUN WHERE USERNAME = ? LIMIT 1'
+             FROM akun WHERE USERNAME = ? LIMIT 1'
         );
         mysqli_stmt_bind_param($stmt, 's', $username_input);
         mysqli_stmt_execute($stmt);
@@ -77,7 +77,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 Login
             </button>
         </form>
-        <p class="mt-6 text-xs leading-5 text-slate-400">Akun harus dibuat melalui data AKUN dengan password yang disimpan menggunakan password_hash().</p>
+        <p class="mt-6 text-xs leading-5 text-slate-400">Akun harus dibuat melalui data akun dengan password yang disimpan menggunakan password_hash().</p>
     </div>
 </body>
 </html>
