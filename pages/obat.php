@@ -3,7 +3,7 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 require_once __DIR__ . '/../includes/auth.php';
-require_role([1, 3]); // 1: Administrator, 3: Dokter / Farmasi
+require_role(['dokter']);
 
 date_default_timezone_set('Asia/Makassar');
 
