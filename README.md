@@ -59,9 +59,9 @@ klinik-rawat-jalan/
 |---|---|---|
 | `main` | Erlang (integrasi) | Source code stabil hasil review |
 | `erlang` | Erlang | Fondasi, autentikasi, layout, dashboard, akun/role, integrasi |
-| `fadil` | Fadil | Pasien, telepon pasien, poli, antrian |
-| `rama` | Rama | Dokter, jadwal, kunjungan, obat, resep |
-| `luthfi` | Luthfi | Pembayaran, laporan, log aktivitas |
+| `fadil` | Fadil | pasien, telepon pasien, poli, antrian |
+| `rama` | Rama | dokter, jadwal, kunjungan, obat, resep |
+| `luthfi` | Luthfi | pembayaran, laporan, log aktivitas |
 
 **Penting:** `main` adalah branch stabil. Developer tidak mengerjakan fitur langsung di `main`. Setiap developer bekerja pada branch miliknya sendiri.
 
