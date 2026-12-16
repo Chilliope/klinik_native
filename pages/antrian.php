@@ -717,8 +717,16 @@ function bicara(teks) {
         return;
     }
 
-    // Mengganti angka 0 menjadi kata kosong
-    const teksSuara = teks.replace(/0/g, 'kosong');
+    const teksSuara = teks.replace(
+        /Nomor antrean ([A-J])(\d{3})/i,
+        function(match, huruf, angka) {
+            const nomor = angka.split('').map(angka =>
+                angka === '0' ? 'kosong' : angka
+            ).join(' ');
+
+            return 'Nomor antrean ' + huruf + ' ' + nomor;
+        }
+    );
 
     window.speechSynthesis.cancel();
 
