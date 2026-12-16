@@ -6,8 +6,9 @@ $dotenv->safeLoad();
 
 $baseUrl = trim($_ENV['BASE_URL'] ?? '');
 if ($baseUrl === '') {
-    $scriptName = str_replace('\\\\', '/', $_SERVER['SCRIPT_NAME'] ?? '/');
-    $projectRoot = dirname(dirname($scriptName));
+    $scriptName = $_SERVER['SCRIPT_NAME'] ?? '/';
+    $normalizedScriptName = str_replace(chr(92), '/', $scriptName);
+    $projectRoot = dirname(dirname($normalizedScriptName));
     $baseUrl = ($projectRoot === '/' || $projectRoot === '.') ? '/' : rtrim($projectRoot, '/') . '/';
 } else {
     $baseUrl = rtrim($baseUrl, '/') . '/';
