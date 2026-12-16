@@ -7,10 +7,6 @@ require_once __DIR__ . '/functions.php';
 require_once __DIR__ . '/../config/app.php';
 
 function get_current_role_name() {
-    static $role_name = null;
-    if ($role_name !== null) {
-        return $role_name;
-    }
     if (!isset($_SESSION['id_role'])) {
         return null;
     }
@@ -26,9 +22,7 @@ function get_current_role_name() {
     $result = mysqli_stmt_get_result($stmt);
     $row = $result ? mysqli_fetch_assoc($result) : null;
     mysqli_stmt_close($stmt);
-
-    $role_name = $row['NAMA_ROLE'] ?? null;
-    return $role_name;
+    return $row['NAMA_ROLE'] ?? null;
 }
 
 function normalize_role_name($role_name) {
