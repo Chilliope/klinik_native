@@ -86,6 +86,49 @@ function getNamaPetugasAktif(): string
 }
 
 /**
+ * Mengambil riwayat kunjungan pasien menggunakan Stored Procedure `sp_riwayat_kunjungan_pasien`
+ * (dengan fallback query terstruktur apabila SP belum dibuat pada server).
+ */
+function getRiwayatKunjunganByNoRm($conn, string $noRm): array
+{
+    $rows = [];
+    $stmt = @mysqli_prepare($conn, 'CALL sp_riwayat_kunjungan_pasien(?)');
+    if ($stmt) {
+        mysqli_stmt_bind_param($stmt, 's', $noRm);
+        if (@mysqli_stmt_execute($stmt)) {
+            $res = mysqli_stmt_get_result($stmt);
+            if ($res) {
+                $rows = mysqli_fetch_all($res, MYSQLI_ASSOC);
+                mysqli_free_result($res);
+            }
+            while (mysqli_more_results($conn) && mysqli_next_result($conn)) {
+                if ($extra = mysqli_store_result($conn)) {
+                    mysqli_free_result($extra);
+                }
+            }
+            mysqli_stmt_close($stmt);
+            return $rows;
+        }
+        mysqli_stmt_close($stmt);
+    }
+
+    $stmtFallback = mysqli_prepare($conn, '
+        SELECT p.NO_RM, p.NAMA_PASIEN, k.TANGGAL_KUNJUNGAN, k.KELUHAN, k.DIAGNOSIS, k.STATUS_KUNJUNGAN
+        FROM PASIEN p
+        JOIN KUNJUNGAN k ON p.NO_RM = k.NO_RM
+        WHERE p.NO_RM = ?
+        ORDER BY k.TANGGAL_KUNJUNGAN DESC
+    ');
+    if ($stmtFallback) {
+        mysqli_stmt_bind_param($stmtFallback, 's', $noRm);
+        mysqli_stmt_execute($stmtFallback);
+        $rows = mysqli_fetch_all(mysqli_stmt_get_result($stmtFallback), MYSQLI_ASSOC);
+        mysqli_stmt_close($stmtFallback);
+    }
+    return $rows;
+}
+
+/**
  * Generator SVG Barcode 1D Code-128B dinamis berdasarkan Nomor Rekam Medis (NO_RM).
  */
 function renderBarcodeCode128Svg(string $text): string
@@ -184,11 +227,11 @@ function validasiDataPasien(array $input): ?array
  */
 function buatNomorRM($conn): string
 {
-    $res  = mysqli_query($conn, "SELECT NO_RM FROM pasien WHERE NO_RM REGEXP '^RM[0-9]+$' ORDER BY CAST(SUBSTRING(NO_RM, 3) AS UNSIGNED) DESC LIMIT 1");
+    $res  = mysqli_query($conn, "SELECT NO_RM FROM PASIEN WHERE NO_RM REGEXP '^RM[0-9]+$' ORDER BY CAST(SUBSTRING(NO_RM, 3) AS UNSIGNED) DESC LIMIT 1");
     $data = $res ? mysqli_fetch_assoc($res) : null;
     $no   = $data ? ((int) substr($data['NO_RM'], 2)) + 1 : 1;
 
-    $stmt = mysqli_prepare($conn, 'SELECT 1 FROM pasien WHERE NO_RM = ? LIMIT 1');
+    $stmt = mysqli_prepare($conn, 'SELECT 1 FROM PASIEN WHERE NO_RM = ? LIMIT 1');
     do {
         $noRM = 'RM' . str_pad((string) $no, 3, '0', STR_PAD_LEFT);
         mysqli_stmt_bind_param($stmt, 's', $noRM);
@@ -204,11 +247,22 @@ function buatNomorRM($conn): string
 }
 
 // =========================================================================
+// AJAX ENDPOINT: RIWAYAT KUNJUNGAN PASIEN (STORED PROCEDURE)
+// =========================================================================
+if (isset($_GET['ajax_riwayat']) && trim((string) $_GET['ajax_riwayat']) !== '') {
+    header('Content-Type: application/json; charset=utf-8');
+    $noRmReq = trim((string) $_GET['ajax_riwayat']);
+    $riwayat = getRiwayatKunjunganByNoRm($conn, $noRmReq);
+    echo json_encode(['ok' => true, 'data' => $riwayat]);
+    exit;
+}
+
+// =========================================================================
 // MODE CETAK REKAM MEDIS FISIK & KARTU PASIEN (1 LEMBAR A4 VIA HIDDEN IFRAME)
 // =========================================================================
 if (isset($_GET['cetak']) && trim((string) $_GET['cetak']) !== '') {
     $cetakRM   = trim((string) $_GET['cetak']);
-    $stmtCetak = mysqli_prepare($conn, 'SELECT NO_RM, NIK, NAMA_PASIEN, JENIS_KELAMIN, TANGGAL_LAHIR, GOLONGAN_DARAH, ALAMAT, NO_BPJS FROM pasien WHERE NO_RM = ? LIMIT 1');
+    $stmtCetak = mysqli_prepare($conn, 'SELECT NO_RM, NIK, NAMA_PASIEN, JENIS_KELAMIN, TANGGAL_LAHIR, GOLONGAN_DARAH, ALAMAT, NO_BPJS FROM PASIEN WHERE NO_RM = ? LIMIT 1');
     mysqli_stmt_bind_param($stmtCetak, 's', $cetakRM);
     mysqli_stmt_execute($stmtCetak);
     $pasienCetak = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtCetak));
@@ -746,7 +800,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($aksi === 'tambah') {
             $noRM = buatNomorRM($conn);
             $stmt = mysqli_prepare($conn, '
-                INSERT INTO pasien (NO_RM, NIK, NAMA_PASIEN, JENIS_KELAMIN, TANGGAL_LAHIR, GOLONGAN_DARAH, ALAMAT, NO_BPJS)
+                INSERT INTO PASIEN (NO_RM, NIK, NAMA_PASIEN, JENIS_KELAMIN, TANGGAL_LAHIR, GOLONGAN_DARAH, ALAMAT, NO_BPJS)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ');
             if ($stmt) {
@@ -778,7 +832,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 redirect('pasien.php');
             }
             $stmt = mysqli_prepare($conn, '
-                UPDATE pasien
+                UPDATE PASIEN
                 SET NIK = ?, NAMA_PASIEN = ?, JENIS_KELAMIN = ?, TANGGAL_LAHIR = ?, GOLONGAN_DARAH = ?, ALAMAT = ?, NO_BPJS = ?
                 WHERE NO_RM = ?
             ');
@@ -810,7 +864,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($aksi === 'hapus') {
         $noRM = trim((string) ($_POST['no_rm'] ?? ''));
-        $stmt = mysqli_prepare($conn, 'DELETE FROM pasien WHERE NO_RM = ?');
+        $stmt = mysqli_prepare($conn, 'DELETE FROM PASIEN WHERE NO_RM = ?');
         if ($stmt) {
             mysqli_stmt_bind_param($stmt, 's', $noRM);
             if (mysqli_stmt_execute($stmt)) {
@@ -834,7 +888,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // Pencarian & daftar pasien
 $keyword = trim((string) ($_GET['cari'] ?? ''));
-$sql     = 'SELECT NO_RM, NIK, NAMA_PASIEN, JENIS_KELAMIN, TANGGAL_LAHIR, GOLONGAN_DARAH, ALAMAT, NO_BPJS FROM pasien';
+$sql     = 'SELECT NO_RM, NIK, NAMA_PASIEN, JENIS_KELAMIN, TANGGAL_LAHIR, GOLONGAN_DARAH, ALAMAT, NO_BPJS FROM PASIEN';
 
 if ($keyword !== '') {
     $sql .= ' WHERE NO_RM LIKE ? OR NIK LIKE ? OR NAMA_PASIEN LIKE ?';
@@ -852,7 +906,7 @@ mysqli_stmt_close($stmtPasien);
 
 $dataStatistik = mysqli_fetch_assoc(mysqli_query($conn, "
     SELECT COUNT(*) AS total, SUM(JENIS_KELAMIN = 'L') AS laki, SUM(JENIS_KELAMIN = 'P') AS perempuan
-    FROM pasien
+    FROM PASIEN
 "));
 
 $flash = $_SESSION['flash_pasien'] ?? null;
@@ -1095,11 +1149,11 @@ require_once __DIR__ . '/../includes/sidebar.php';
     </div>
 </div>
 
-<!-- MODAL DETAIL -->
+<!-- MODAL DETAIL + RIWAYAT KUNJUNGAN (STORED PROCEDURE sp_riwayat_kunjungan_pasien) -->
 <div id="modalDetail" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4">
-    <div class="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white shadow-xl">
+    <div class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-white shadow-xl">
         <div class="flex items-center justify-between border-b p-5">
-            <h2 class="text-lg font-bold text-slate-800">Detail Pasien</h2>
+            <h2 class="text-lg font-bold text-slate-800">Detail &amp; Riwayat Rekam Medis Pasien</h2>
             <button type="button" onclick="tutupModal('modalDetail')" class="text-2xl text-slate-400">&times;</button>
         </div>
 
@@ -1139,6 +1193,29 @@ require_once __DIR__ . '/../includes/sidebar.php';
             <div>
                 <p class="text-xs text-slate-500">Alamat</p>
                 <p id="detail_alamat" class="mt-1 font-medium"></p>
+            </div>
+
+            <!-- RIWAYAT KUNJUNGAN PASIEN (CALL sp_riwayat_kunjungan_pasien) -->
+            <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+                <div class="mb-2 flex items-center justify-between">
+                    <p class="text-xs font-bold uppercase tracking-wider text-slate-700">Riwayat Kunjungan &amp; Diagnosis</p>
+                    <span class="font-mono text-[10px] text-teal-700">sp_riwayat_kunjungan_pasien</span>
+                </div>
+                <div class="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+                    <table class="w-full text-left text-xs">
+                        <thead class="border-b border-slate-200 bg-slate-100 text-slate-600">
+                            <tr>
+                                <th class="px-3 py-2">Tanggal</th>
+                                <th class="px-3 py-2">Keluhan</th>
+                                <th class="px-3 py-2">Diagnosis</th>
+                                <th class="px-3 py-2 text-center">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="detail_riwayat_tbody" class="divide-y divide-slate-100">
+                            <tr><td colspan="4" class="px-3 py-3 text-center text-slate-400">Memuat riwayat kunjungan...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
             </div>
 
             <div class="flex flex-wrap justify-end gap-2 border-t pt-4">
@@ -1191,6 +1268,12 @@ require_once __DIR__ . '/../includes/sidebar.php';
 </div>
 
 <script>
+const escapeHtml = (str) => String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
 const bukaModal = (id) => {
     const el = document.getElementById(id);
     if (el) {
@@ -1212,7 +1295,6 @@ const getPasienDariBaris = (btn) => {
     return raw ? JSON.parse(raw) : null;
 };
 
-// Cetak Rekam Medis A4 via hidden iframe agar halaman sistem tetap tampil di latar belakang
 function cetakRekamMedis(noRm, btn = null) {
     if (!noRm) return;
     const frame   = document.getElementById('frameCetakRM');
@@ -1293,6 +1375,32 @@ function lihatDetail(btn) {
 
     const btnCetak = document.getElementById('detail_cetak_btn');
     btnCetak.onclick = () => cetakRekamMedis(data.NO_RM, btnCetak);
+
+    const tbodyRiwayat = document.getElementById('detail_riwayat_tbody');
+    tbodyRiwayat.innerHTML = '<tr><td colspan="4" class="px-3 py-3 text-center text-slate-400">Memuat riwayat kunjungan...</td></tr>';
+
+    fetch('pasien.php?ajax_riwayat=' + encodeURIComponent(data.NO_RM))
+        .then(res => res.json())
+        .then(json => {
+            const list = Array.isArray(json.data) ? json.data : [];
+            if (list.length === 0) {
+                tbodyRiwayat.innerHTML = '<tr><td colspan="4" class="px-3 py-3 text-center text-slate-400">Belum ada riwayat kunjungan tercatat.</td></tr>';
+                return;
+            }
+            tbodyRiwayat.innerHTML = list.map(item => `
+                <tr>
+                    <td class="whitespace-nowrap px-3 py-2 font-mono text-slate-700">${escapeHtml(item.TANGGAL_KUNJUNGAN || '-')}</td>
+                    <td class="px-3 py-2 text-slate-600">${escapeHtml(item.KELUHAN || '-')}</td>
+                    <td class="px-3 py-2 font-medium text-slate-900">${escapeHtml(item.DIAGNOSIS || 'Belum diisi')}</td>
+                    <td class="whitespace-nowrap px-3 py-2 text-center">
+                        <span class="rounded-full bg-teal-50 px-2 py-0.5 text-[11px] font-semibold text-teal-800">${escapeHtml(item.STATUS_KUNJUNGAN || '-')}</span>
+                    </td>
+                </tr>
+            `).join('');
+        })
+        .catch(() => {
+            tbodyRiwayat.innerHTML = '<tr><td colspan="4" class="px-3 py-3 text-center text-rose-500">Gagal memuat riwayat kunjungan.</td></tr>';
+        });
 
     bukaModal('modalDetail');
 }
