@@ -3,7 +3,7 @@ session_start();
 require_once __DIR__ . '/../includes/auth.php';
 require_role(['administrator']);
 
-$page_title = 'Manajemen Akun';
+$page_title = 'Manajemen akun';
 $success = '';
 $error = '';
 
@@ -38,9 +38,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } elseif ($action === 'create' && strlen($password) < 8) {
                 $error = 'Password akun baru minimal 8 karakter.';
             } elseif ($action === 'update' && $id_akun < 1) {
-                $error = 'Akun yang akan diperbarui tidak valid.';
+                $error = 'akun yang akan diperbarui tidak valid.';
             } else {
-                $role_stmt = mysqli_prepare($conn, 'SELECT ID_ROLE FROM ROLE WHERE ID_ROLE = ? LIMIT 1');
+                $role_stmt = mysqli_prepare($conn, 'SELECT ID_ROLE FROM role WHERE ID_ROLE = ? LIMIT 1');
                 mysqli_stmt_bind_param($role_stmt, 'i', $id_role);
                 mysqli_stmt_execute($role_stmt);
                 $role_result = mysqli_stmt_get_result($role_stmt);
@@ -48,9 +48,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 mysqli_stmt_close($role_stmt);
 
                 if (!$role_exists) {
-                    $error = 'Role yang dipilih tidak tersedia.';
+                    $error = 'role yang dipilih tidak tersedia.';
                 } else {
-                    $check_stmt = mysqli_prepare($conn, 'SELECT ID_AKUN FROM AKUN WHERE USERNAME = ? AND ID_AKUN <> ? LIMIT 1');
+                    $check_stmt = mysqli_prepare($conn, 'SELECT ID_AKUN FROM akun WHERE USERNAME = ? AND ID_AKUN <> ? LIMIT 1');
                     mysqli_stmt_bind_param($check_stmt, 'si', $username, $id_akun);
                     mysqli_stmt_execute($check_stmt);
                     $duplicate = mysqli_stmt_get_result($check_stmt);
@@ -61,12 +61,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $error = 'Username sudah digunakan akun lain.';
                     } elseif ($action === 'create') {
                         $password_hash = password_hash($password, PASSWORD_DEFAULT);
-                        $stmt = mysqli_prepare($conn, 'INSERT INTO AKUN (ID_ROLE, USERNAME, PASSWORD, NAMA_LENGKAP) VALUES (?, ?, ?, ?)');
+                        $stmt = mysqli_prepare($conn, 'INSERT INTO akun (ID_ROLE, USERNAME, PASSWORD, NAMA_LENGKAP) VALUES (?, ?, ?, ?)');
                         mysqli_stmt_bind_param($stmt, 'isss', $id_role, $username, $password_hash, $nama_lengkap);
                         if (mysqli_stmt_execute($stmt)) {
-                            $success = 'Akun baru berhasil ditambahkan.';
+                            $success = 'akun baru berhasil ditambahkan.';
                         } else {
-                            $error = 'Akun gagal ditambahkan. Silakan periksa kembali data.';
+                            $error = 'akun gagal ditambahkan. Silakan periksa kembali data.';
                         }
                         mysqli_stmt_close($stmt);
                     } else {
@@ -75,11 +75,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 $error = 'Password baru minimal 8 karakter.';
                             } else {
                                 $password_hash = password_hash($password, PASSWORD_DEFAULT);
-                                $stmt = mysqli_prepare($conn, 'UPDATE AKUN SET ID_ROLE = ?, USERNAME = ?, PASSWORD = ?, NAMA_LENGKAP = ? WHERE ID_AKUN = ?');
+                                $stmt = mysqli_prepare($conn, 'UPDATE akun SET ID_ROLE = ?, USERNAME = ?, PASSWORD = ?, NAMA_LENGKAP = ? WHERE ID_AKUN = ?');
                                 mysqli_stmt_bind_param($stmt, 'isssi', $id_role, $username, $password_hash, $nama_lengkap, $id_akun);
                             }
                         } else {
-                            $stmt = mysqli_prepare($conn, 'UPDATE AKUN SET ID_ROLE = ?, USERNAME = ?, NAMA_LENGKAP = ? WHERE ID_AKUN = ?');
+                            $stmt = mysqli_prepare($conn, 'UPDATE akun SET ID_ROLE = ?, USERNAME = ?, NAMA_LENGKAP = ? WHERE ID_AKUN = ?');
                             mysqli_stmt_bind_param($stmt, 'issi', $id_role, $username, $nama_lengkap, $id_akun);
                         }
 
@@ -99,16 +99,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $id_akun = (int) ($_POST['id_akun'] ?? 0);
 
             if ($id_akun < 1) {
-                $error = 'Akun yang akan dihapus tidak valid.';
+                $error = 'akun yang akan dihapus tidak valid.';
             } elseif ($id_akun === (int) ($_SESSION['id_akun'] ?? 0)) {
-                $error = 'Akun yang sedang digunakan tidak dapat dihapus.';
+                $error = 'akun yang sedang digunakan tidak dapat dihapus.';
             } else {
-                $stmt = mysqli_prepare($conn, 'DELETE FROM AKUN WHERE ID_AKUN = ?');
+                $stmt = mysqli_prepare($conn, 'DELETE FROM akun WHERE ID_AKUN = ?');
                 mysqli_stmt_bind_param($stmt, 'i', $id_akun);
                 if (mysqli_stmt_execute($stmt) && mysqli_stmt_affected_rows($stmt) > 0) {
-                    $success = 'Akun berhasil dihapus.';
+                    $success = 'akun berhasil dihapus.';
                 } else {
-                    $error = 'Akun gagal dihapus. Pastikan akun tidak sedang digunakan pada transaksi.';
+                    $error = 'akun gagal dihapus. Pastikan akun tidak sedang digunakan pada transaksi.';
                 }
                 mysqli_stmt_close($stmt);
             }
@@ -118,7 +118,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$roles_result = mysqli_query($conn, 'SELECT ID_ROLE, NAMA_ROLE FROM ROLE ORDER BY NAMA_ROLE ASC');
+$roles_result = mysqli_query($conn, 'SELECT ID_ROLE, NAMA_ROLE FROM role ORDER BY NAMA_ROLE ASC');
 $roles = [];
 if ($roles_result) {
     while ($role_row = mysqli_fetch_assoc($roles_result)) {
@@ -129,8 +129,8 @@ if ($roles_result) {
 $accounts_result = mysqli_query(
     $conn,
     'SELECT A.ID_AKUN, A.ID_ROLE, A.USERNAME, A.NAMA_LENGKAP, R.NAMA_ROLE
-     FROM AKUN A
-     INNER JOIN ROLE R ON R.ID_ROLE = A.ID_ROLE
+     FROM akun A
+     INNER JOIN role R ON R.ID_ROLE = A.ID_ROLE
      ORDER BY A.ID_AKUN DESC'
 );
 $accounts = [];
@@ -147,7 +147,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
     <div class="mb-7 flex flex-wrap items-center justify-between gap-3">
         <div>
             <p class="text-sm text-slate-500">Administrator</p>
-            <h1 class="text-2xl font-bold text-slate-900">Manajemen Akun</h1>
+            <h1 class="text-2xl font-bold text-slate-900">Manajemen akun</h1>
             <p class="mt-1 text-sm text-slate-500">Tambah, ubah, dan hapus akun pengguna klinik.</p>
         </div>
         <span class="rounded-full bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-700">
@@ -163,11 +163,11 @@ require_once __DIR__ . '/../includes/sidebar.php';
     <?php endif; ?>
 
     <section class="mb-8 rounded-xl border border-slate-200 bg-white p-5 shadow-sm md:p-6">
-        <h2 class="mb-5 text-lg font-semibold">Tambah Akun</h2>
+        <h2 class="mb-5 text-lg font-semibold">Tambah akun</h2>
 
         <?php if (!$roles): ?>
             <p class="rounded-lg bg-amber-50 p-4 text-sm text-amber-800">
-                Data role belum tersedia. Tambahkan role Pendaftaran, Dokter, Administrator, dan Kasir pada tabel ROLE terlebih dahulu.
+                Data role belum tersedia. Tambahkan role pendaftaran, dokter, Administrator, dan Kasir pada tabel role terlebih dahulu.
             </p>
         <?php else: ?>
             <form method="POST" class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
@@ -190,7 +190,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
                         class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-100">
                 </div>
                 <div>
-                    <label for="id_role" class="mb-1.5 block text-sm font-medium">Role</label>
+                    <label for="id_role" class="mb-1.5 block text-sm font-medium">role</label>
                     <select id="id_role" name="id_role" required
                         class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-100">
                         <option value="">Pilih role</option>
@@ -201,7 +201,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
                 </div>
                 <div class="md:col-span-2 xl:col-span-4">
                     <button type="submit" class="rounded-lg bg-teal-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-800">
-                        Tambah Akun
+                        Tambah akun
                     </button>
                 </div>
             </form>
@@ -210,7 +210,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
 
     <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         <div class="border-b border-slate-200 px-5 py-4">
-            <h2 class="text-lg font-semibold">Daftar Akun</h2>
+            <h2 class="text-lg font-semibold">Daftar akun</h2>
             <p class="mt-1 text-sm text-slate-500">Password tidak ditampilkan dan selalu disimpan dalam bentuk hash.</p>
         </div>
 
@@ -223,7 +223,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
                         <tr>
                             <th class="px-5 py-3">Nama Lengkap</th>
                             <th class="px-5 py-3">Username</th>
-                            <th class="px-5 py-3">Role</th>
+                            <th class="px-5 py-3">role</th>
                             <th class="px-5 py-3 text-right">Aksi</th>
                         </tr>
                     </thead>
@@ -254,7 +254,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
                                                 <button type="submit" class="rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50">Hapus</button>
                                             </form>
                                         <?php else: ?>
-                                            <span class="px-2 py-1.5 text-xs text-slate-400">Akun aktif</span>
+                                            <span class="px-2 py-1.5 text-xs text-slate-400">akun aktif</span>
                                         <?php endif; ?>
                                     </div>
                                 </td>
@@ -270,7 +270,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
 <div id="editModal" class="fixed inset-0 z-[60] hidden items-center justify-center bg-slate-950/50 p-4">
     <div class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
         <div class="mb-5 flex items-center justify-between">
-            <h2 class="text-lg font-bold">Edit Akun</h2>
+            <h2 class="text-lg font-bold">Edit akun</h2>
             <button type="button" onclick="closeEditModal()" class="rounded-lg px-2 py-1 text-slate-500 hover:bg-slate-100">✕</button>
         </div>
         <form method="POST" class="space-y-4">
@@ -293,7 +293,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
                     class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm">
             </div>
             <div>
-                <label for="edit_id_role" class="mb-1.5 block text-sm font-medium">Role</label>
+                <label for="edit_id_role" class="mb-1.5 block text-sm font-medium">role</label>
                 <select id="edit_id_role" name="id_role" required class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm">
                     <?php foreach ($roles as $role): ?>
                         <option value="<?= (int) $role['ID_ROLE'] ?>"><?= e($role['NAMA_ROLE']) ?></option>
