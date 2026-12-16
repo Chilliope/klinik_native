@@ -109,83 +109,87 @@ $col_psn_bpjs   = $kol_pasien['NO_BPJS'] ?? ($kol_pasien['NOMOR_BPJS'] ?? null);
 $col_psn_hp     = $kol_pasien['NO_HP'] ?? ($kol_pasien['NO_TELP'] ?? ($kol_pasien['TELEPON'] ?? null));
 
 // =========================================================================
-// EVALUASI STATE MACHINE OTOMATIS PER KUNJUNGAN (OPSI 2: BPJS BEBAS KASIR)
+// EVALUASI STATE MACHINE OTOMATIS PER KUNJUNGAN
+// Aturan Kunci Terpadu:
+// - Pasien Umum: Dokter bebas edit pemeriksaan & resep selama kasir BELUM Lunas.
+// - Pasien BPJS: Bebas kasir; dokter bebas edit pemeriksaan & resep selama
+//                farmasi BELUM menyerahkan obat (STATUS_RESEP <> 'Selesai').
 // =========================================================================
 function evaluasi_state_kunjungan(array $row, bool $is_lunas_kasir = false): array {
-    $status_raw   = trim((string) ($row['STATUS_KUNJUNGAN'] ?? 'Menunggu'));
-    $diagnosis    = trim((string) ($row['DIAGNOSIS'] ?? ''));
-    $id_resep     = (int) ($row['ID_RESEP_AKTIF'] ?? 0);
-    $status_resep = trim((string) ($row['STATUS_RESEP_AKTIF'] ?? ''));
-    $is_bpjs      = (strcasecmp(trim((string) ($row['JENIS_PEMBAYARAN'] ?? 'Umum')), 'BPJS') === 0);
+    $status_raw    = trim((string) ($row['STATUS_KUNJUNGAN'] ?? 'Menunggu'));
+    $diagnosis     = trim((string) ($row['DIAGNOSIS'] ?? ''));
+    $id_resep      = (int) ($row['ID_RESEP_AKTIF'] ?? 0);
+    $status_resep  = trim((string) ($row['STATUS_RESEP_AKTIF'] ?? ''));
+    $is_bpjs       = (strcasecmp(trim((string) ($row['JENIS_PEMBAYARAN'] ?? 'Umum')), 'BPJS') === 0);
+    $resep_selesai = ($id_resep > 0 && strcasecmp($status_resep, 'Selesai') === 0);
 
     $sudah_selesai = (strcasecmp($status_raw, 'Selesai') === 0 && $diagnosis !== '');
     $dalam_proses  = (!$sudah_selesai && strcasecmp($status_raw, 'Dalam Proses') === 0);
-    $terkunci      = ($id_resep > 0 || $is_lunas_kasir);
+
+    if ($is_bpjs) {
+        $terkunci     = $resep_selesai;
+        $alasan_kunci = $terkunci
+            ? "Kunjungan pasien BPJS dikunci otomatis karena Resep #R{$id_resep} sudah berstatus Selesai dan diserahkan oleh Instalasi Farmasi."
+            : '';
+    } else {
+        $terkunci     = $is_lunas_kasir;
+        $alasan_kunci = $terkunci
+            ? 'Data pemeriksaan dan resep dikunci otomatis karena tagihan pasien Umum sudah berstatus Lunas di Kasir.'
+            : '';
+    }
 
     if ($terkunci) {
         $tahap        = 4;
         $status_label = 'Selesai';
-        $alasan_kunci = $id_resep > 0
-            ? "Kunjungan ini sudah memiliki Resep #R{$id_resep} ({$status_resep}). Sistem hanya mengizinkan 1 resep per kunjungan dan mengunci perubahan diagnosis."
-            : 'Data pemeriksaan dikunci otomatis karena pembayaran kunjungan sudah berstatus Lunas di Kasir.';
     } elseif ($sudah_selesai) {
         $tahap        = 3;
         $status_label = 'Selesai';
-        $alasan_kunci = '';
     } elseif ($dalam_proses) {
         $tahap        = 2;
         $status_label = 'Dalam Proses';
-        $alasan_kunci = '';
     } else {
         $tahap        = 1;
         $status_label = 'Menunggu';
-        $alasan_kunci = '';
     }
 
     $info_bayar_teks = $is_bpjs
-        ? 'Ditanggung BPJS'
+        ? 'Ditanggung BPJS (Bebas Kasir)'
         : ($is_lunas_kasir ? 'Kasir: Lunas' : 'Kasir: Belum Lunas');
+    $info_resep_teks = $id_resep > 0 ? "Resep #R{$id_resep} ({$status_resep})" : 'Resep: Belum ada';
 
     if ($tahap === 1) {
         $pill_label = 'Menunggu Poli';
         $pill_cls   = 'border-slate-200 bg-slate-100 text-slate-700';
         $dot_cls    = 'bg-slate-500';
-        $sub_status = "Resep: Belum ada • {$info_bayar_teks}";
+        $sub_status = "{$info_resep_teks} • {$info_bayar_teks}";
     } elseif ($tahap === 2) {
         $pill_label = 'Sedang Diperiksa';
         $pill_cls   = 'border-amber-200 bg-amber-50 text-amber-800';
         $dot_cls    = 'bg-amber-500';
-        $sub_status = "Resep: Belum ada • {$info_bayar_teks}";
+        $sub_status = "{$info_resep_teks} • {$info_bayar_teks}";
     } elseif ($tahap === 3) {
-        if ($is_bpjs) {
-            $pill_label = 'Selesai (Ditanggung BPJS)';
-            $pill_cls   = 'border-emerald-200 bg-emerald-50 text-emerald-800';
-            $dot_cls    = 'bg-emerald-600';
-            $sub_status = 'Poli: Selesai • Resep: Belum ada (Bebas Kasir)';
-        } else {
-            $pill_label = 'Selesai Diperiksa';
-            $pill_cls   = 'border-teal-200 bg-teal-50 text-teal-800';
-            $dot_cls    = 'bg-teal-600';
-            $sub_status = "Resep: Belum ada • {$info_bayar_teks}";
-        }
-    } else {
         if ($id_resep > 0 && strcasecmp($status_resep, 'Selesai') !== 0) {
             $pill_label = "Proses Farmasi (#R{$id_resep})";
             $pill_cls   = 'border-blue-200 bg-blue-50 text-blue-800';
             $dot_cls    = 'bg-blue-600';
-            $sub_status = "Poli: Selesai • {$info_bayar_teks}";
+            $sub_status = "Dapat diedit dokter • {$info_bayar_teks}";
         } elseif ($is_bpjs) {
             $pill_label = 'Selesai (Ditanggung BPJS)';
             $pill_cls   = 'border-emerald-200 bg-emerald-50 text-emerald-800';
             $dot_cls    = 'bg-emerald-600';
-            $resep_teks = $id_resep > 0 ? "Resep #R{$id_resep}: {$status_resep}" : 'Tanpa Resep';
-            $sub_status = "Poli: Selesai • {$resep_teks}";
-        } elseif (!$is_lunas_kasir) {
-            $pill_label = 'Menunggu Pembayaran';
-            $pill_cls   = 'border-amber-200 bg-amber-50 text-amber-800';
-            $dot_cls    = 'bg-amber-500';
-            $resep_teks = $id_resep > 0 ? "Resep #R{$id_resep}: {$status_resep}" : 'Tanpa Resep';
-            $sub_status = "Poli: Selesai • {$resep_teks}";
+            $sub_status = "Poli: Selesai • {$info_resep_teks}";
+        } else {
+            $pill_label = 'Selesai Diperiksa';
+            $pill_cls   = 'border-teal-200 bg-teal-50 text-teal-800';
+            $dot_cls    = 'bg-teal-600';
+            $sub_status = "{$info_resep_teks} • {$info_bayar_teks}";
+        }
+    } else {
+        if ($is_bpjs) {
+            $pill_label = 'Selesai & Obat Diserahkan';
+            $pill_cls   = 'border-emerald-200 bg-emerald-50 text-emerald-800';
+            $dot_cls    = 'bg-emerald-600';
+            $sub_status = "BPJS • Resep #R{$id_resep}: Selesai";
         } else {
             $pill_label = 'Selesai & Lunas';
             $pill_cls   = 'border-emerald-200 bg-emerald-50 text-emerald-800';
@@ -436,8 +440,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'simpa
 
         $is_bpjs = (strcasecmp(trim((string) ($row['JENIS_PEMBAYARAN'] ?? '')), 'BPJS') === 0);
         $_SESSION['flash_success'] = $is_bpjs
-            ? "Hasil pemeriksaan pasien BPJS {$row['NAMA_PASIEN']} ({$row['NO_RM']}) berhasil disimpan dengan status Selesai (Ditanggung BPJS). Anda masih dapat mengedit diagnosis atau menambahkan resep selama resep belum dibuat."
-            : "Hasil pemeriksaan pasien {$row['NAMA_PASIEN']} ({$row['NO_RM']}) berhasil disimpan dengan status Selesai. Anda masih dapat mengedit diagnosis selama resep belum dibuat.";
+            ? "Hasil pemeriksaan pasien BPJS {$row['NAMA_PASIEN']} ({$row['NO_RM']}) berhasil disimpan. Anda tetap dapat mengedit pemeriksaan atau resep sebelum obat diserahkan oleh Farmasi."
+            : "Hasil pemeriksaan pasien {$row['NAMA_PASIEN']} ({$row['NO_RM']}) berhasil disimpan. Anda tetap dapat mengedit pemeriksaan atau resep sebelum pembayaran Lunas di Kasir.";
         redirect('kunjungan.php');
 
     } catch (Throwable $e) {
@@ -450,7 +454,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'simpa
 }
 
 // =========================================================================
-// 3. POST MODAL 2: BUAT RESEP OBAT UNTUK KUNJUNGAN (1 KUNJUNGAN = 1 RESEP)
+// 3. POST MODAL 2: BUAT / EDIT RESEP OBAT UNTUK KUNJUNGAN
+//    (Menggunakan Trigger Database trg_kembalikan_stok_obat & trg_kurangi_stok_obat
+//     di dalam 1 START TRANSACTION + ROLLBACK otomatis jika stok kurang)
 // =========================================================================
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'simpan_resep_kunjungan') {
     $in_tx = false;
@@ -506,7 +512,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'simpa
 
         $stmt = mysqli_prepare($conn, "
             SELECT k.ID_KUNJUNGAN, k.ID_DOKTER, k.DIAGNOSIS, k.STATUS_KUNJUNGAN, k.JENIS_PEMBAYARAN,
-                   p.NAMA_PASIEN, p.NO_RM
+                   p.NAMA_PASIEN, p.NO_RM,
+                   (SELECT r.ID_RESEP FROM RESEP r WHERE r.ID_KUNJUNGAN = k.ID_KUNJUNGAN ORDER BY r.ID_RESEP DESC LIMIT 1) AS ID_RESEP_AKTIF,
+                   (SELECT r.STATUS_RESEP FROM RESEP r WHERE r.ID_KUNJUNGAN = k.ID_KUNJUNGAN ORDER BY r.ID_RESEP DESC LIMIT 1) AS STATUS_RESEP_AKTIF
             FROM KUNJUNGAN k
             JOIN PASIEN p ON p.NO_RM = k.NO_RM
             WHERE k.ID_KUNJUNGAN = ?
@@ -525,21 +533,57 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'simpa
             throw new Exception('Pemeriksaan dokter harus berstatus Selesai dan memiliki diagnosis sebelum membuat resep.');
         }
 
-        $cek_r = mysqli_prepare($conn, 'SELECT ID_RESEP, STATUS_RESEP FROM RESEP WHERE ID_KUNJUNGAN = ? ORDER BY ID_RESEP DESC LIMIT 1 FOR UPDATE');
-        mysqli_stmt_bind_param($cek_r, 'i', $id_kunjungan);
-        mysqli_stmt_execute($cek_r);
-        $existing_r = mysqli_fetch_assoc(mysqli_stmt_get_result($cek_r));
-        mysqli_stmt_close($cek_r);
-
-        if ($existing_r) {
-            throw new Exception("Kunjungan ini sudah memiliki Resep #R{$existing_r['ID_RESEP']} ({$existing_r['STATUS_RESEP']}). Sistem hanya mengizinkan 1 resep per kunjungan.");
-        }
-
         $map_bayar = get_map_pembayaran_kunjungan($conn, [$id_kunjungan]);
-        if (($map_bayar[$id_kunjungan] ?? false) && strcasecmp(trim((string) $row['JENIS_PEMBAYARAN']), 'Umum') === 0) {
-            throw new Exception('Kunjungan pasien Umum ini sudah berstatus Lunas di Kasir sehingga tidak dapat dibuatkan resep baru.');
+        $eval      = evaluasi_state_kunjungan($row, $map_bayar[$id_kunjungan] ?? false);
+
+        if ($eval['terkunci']) {
+            throw new Exception($eval['alasan_kunci']);
         }
 
+        $id_resep_aktif = (int) ($row['ID_RESEP_AKTIF'] ?? 0);
+        $mode_edit      = ($id_resep_aktif > 0);
+
+        // Jika mode edit resep: hapus detail lama (trigger trg_kembalikan_stok_obat otomatis mengembalikan stok lama)
+        if ($mode_edit) {
+            $del_det = mysqli_prepare($conn, 'DELETE FROM RESEP_DETAIL WHERE ID_RESEP = ?');
+            mysqli_stmt_bind_param($del_det, 'i', $id_resep_aktif);
+            mysqli_stmt_execute($del_det);
+            mysqli_stmt_close($del_det);
+
+            if ($col_rsp_tgl !== null) {
+                $upd_r = mysqli_prepare($conn, "UPDATE RESEP SET `{$col_rsp_tgl}` = ? WHERE ID_RESEP = ?");
+                mysqli_stmt_bind_param($upd_r, 'si', $tanggal_resep, $id_resep_aktif);
+                mysqli_stmt_execute($upd_r);
+                mysqli_stmt_close($upd_r);
+            }
+            $id_resep_target = $id_resep_aktif;
+        } else {
+            $cols_ins = ['ID_KUNJUNGAN', 'STATUS_RESEP'];
+            $vals_ins = ['?', "'Menunggu'"];
+            $types_r  = 'i';
+            $params_r = [$id_kunjungan];
+
+            if ($col_rsp_tgl !== null) {
+                $cols_ins[] = "`{$col_rsp_tgl}`";
+                $vals_ins[] = '?';
+                $types_r   .= 's';
+                $params_r[] = $tanggal_resep;
+            }
+            if ($col_rsp_dok !== null) {
+                $cols_ins[] = "`{$col_rsp_dok}`";
+                $vals_ins[] = '?';
+                $types_r   .= 'i';
+                $params_r[] = (int) $row['ID_DOKTER'];
+            }
+
+            $ins_r = mysqli_prepare($conn, 'INSERT INTO RESEP (' . implode(', ', $cols_ins) . ') VALUES (' . implode(', ', $vals_ins) . ')');
+            mysqli_stmt_bind_param($ins_r, $types_r, ...$params_r);
+            mysqli_stmt_execute($ins_r);
+            $id_resep_target = (int) mysqli_insert_id($conn);
+            mysqli_stmt_close($ins_r);
+        }
+
+        // Validasi stok dengan FOR UPDATE & INSERT item baru (trigger trg_kurangi_stok_obat otomatis memotong stok)
         $stmt_ob = mysqli_prepare($conn, 'SELECT NAMA_OBAT, STOK, SATUAN FROM OBAT WHERE ID_OBAT = ? FOR UPDATE');
         foreach ($items_bersih as $it) {
             mysqli_stmt_bind_param($stmt_ob, 'i', $it['id_obat']);
@@ -551,45 +595,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'simpa
             }
             if ((int) $ob['STOK'] < $it['jumlah']) {
                 mysqli_stmt_close($stmt_ob);
-                throw new Exception("Stok {$ob['NAMA_OBAT']} hanya tersisa {$ob['STOK']} {$ob['SATUAN']}, tidak mencukupi untuk jumlah {$it['jumlah']}.");
+                throw new Exception("Stok {$ob['NAMA_OBAT']} hanya tersisa {$ob['STOK']} {$ob['SATUAN']}, tidak mencukupi untuk jumlah {$it['jumlah']}. Transaksi dibatalkan (ROLLBACK).");
             }
         }
         mysqli_stmt_close($stmt_ob);
 
-        $cols_ins = ['ID_KUNJUNGAN', 'STATUS_RESEP'];
-        $vals_ins = ['?', "'Menunggu'"];
-        $types_r  = 'i';
-        $params_r = [$id_kunjungan];
-
-        if ($col_rsp_tgl !== null) {
-            $cols_ins[] = "`{$col_rsp_tgl}`";
-            $vals_ins[] = '?';
-            $types_r   .= 's';
-            $params_r[] = $tanggal_resep;
-        }
-        if ($col_rsp_dok !== null) {
-            $cols_ins[] = "`{$col_rsp_dok}`";
-            $vals_ins[] = '?';
-            $types_r   .= 'i';
-            $params_r[] = (int) $row['ID_DOKTER'];
-        }
-
-        $ins_r = mysqli_prepare($conn, 'INSERT INTO RESEP (' . implode(', ', $cols_ins) . ') VALUES (' . implode(', ', $vals_ins) . ')');
-        mysqli_stmt_bind_param($ins_r, $types_r, ...$params_r);
-        mysqli_stmt_execute($ins_r);
-        $id_resep_baru = (int) mysqli_insert_id($conn);
-        mysqli_stmt_close($ins_r);
-
         $ins_det = mysqli_prepare($conn, 'INSERT INTO RESEP_DETAIL (ID_RESEP, ID_OBAT, JUMLAH, ATURAN_PAKAI) VALUES (?, ?, ?, ?)');
         foreach ($items_bersih as $it) {
-            mysqli_stmt_bind_param($ins_det, 'iiis', $id_resep_baru, $it['id_obat'], $it['jumlah'], $it['aturan']);
+            mysqli_stmt_bind_param($ins_det, 'iiis', $id_resep_target, $it['id_obat'], $it['jumlah'], $it['aturan']);
             mysqli_stmt_execute($ins_det);
         }
         mysqli_stmt_close($ins_det);
 
         if ($col_kunj_resep !== null) {
             $upd_kr = mysqli_prepare($conn, "UPDATE KUNJUNGAN SET `{$col_kunj_resep}` = ? WHERE ID_KUNJUNGAN = ?");
-            mysqli_stmt_bind_param($upd_kr, 'ii', $id_resep_baru, $id_kunjungan);
+            mysqli_stmt_bind_param($upd_kr, 'ii', $id_resep_target, $id_kunjungan);
             mysqli_stmt_execute($upd_kr);
             mysqli_stmt_close($upd_kr);
         }
@@ -597,7 +617,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'simpa
         mysqli_commit($conn);
         $in_tx = false;
 
-        $_SESSION['flash_success'] = "Resep #R{$id_resep_baru} untuk pasien {$row['NAMA_PASIEN']} ({$row['NO_RM']}) berhasil dikirim ke Instalasi Farmasi. Data kunjungan otomatis dikunci.";
+        $_SESSION['flash_success'] = $mode_edit
+            ? "Perubahan Resep #R{$id_resep_target} untuk pasien {$row['NAMA_PASIEN']} ({$row['NO_RM']}) berhasil disimpan dan stok obat telah disesuaikan otomatis."
+            : "Resep #R{$id_resep_target} untuk pasien {$row['NAMA_PASIEN']} ({$row['NO_RM']}) berhasil dikirim ke Instalasi Farmasi.";
         redirect('kunjungan.php');
 
     } catch (Throwable $e) {
@@ -699,7 +721,6 @@ $daftar_dokter = db_all(
 
 $daftar_poli = db_all($conn, 'SELECT ID_POLI, NAMA_POLI FROM POLI ORDER BY NAMA_POLI ASC');
 
-// Ambil antrean aktif hari ini yang belum dibuatkan kunjungan
 $antrean_aktif = [];
 $cek_ant_tbl   = @mysqli_query($conn, "SHOW TABLES LIKE 'ANTRIAN'");
 if ($cek_ant_tbl && mysqli_num_rows($cek_ant_tbl) > 0) {
@@ -871,7 +892,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
 
 <main class="min-w-0 flex-1 p-5 md:p-8">
 
-    <!-- HEADER (INPUT KUNJUNGAN BARU DI SISI KANAN, TANPA LINK KASIR PEMBAYARAN) -->
+    <!-- HEADER -->
     <header class="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
         <div>
             <p class="text-sm text-slate-500">Pelayanan Rawat Jalan &amp; Rekam Medis</p>
@@ -955,7 +976,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
     <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         <div class="border-b border-slate-200 px-6 py-4">
             <h2 class="text-base font-bold text-slate-900">Daftar Kunjungan &amp; Pemeriksaan Poli</h2>
-            <p class="text-xs text-slate-500">Klik <b>+ Input Kunjungan Baru</b> saat pasien dipanggil; lanjutkan dengan <b>Periksa Pasien</b>, <b>Edit Pemeriksaan</b>, dan <b>+ Buat Resep</b>.</p>
+            <p class="text-xs text-slate-500">Dokter dapat mengedit pemeriksaan &amp; resep sebelum kasir melunasi tagihan (Umum) atau sebelum obat diserahkan farmasi (BPJS).</p>
         </div>
 
         <div class="overflow-x-auto">
@@ -1020,7 +1041,6 @@ require_once __DIR__ . '/../includes/sidebar.php';
                                 </div>
                             </td>
 
-                            <!-- STATUS TERINTEGRASI: BPJS OTOMATIS SELESAI TANPA KASIR -->
                             <td class="whitespace-nowrap px-5 py-4 text-xs">
                                 <span id="badge-kunjungan-<?= $kid ?>" class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-semibold <?= $eval['pill_cls'] ?>">
                                     <span class="h-1.5 w-1.5 rounded-full <?= $eval['dot_cls'] ?>"></span>
@@ -1031,7 +1051,6 @@ require_once __DIR__ . '/../includes/sidebar.php';
                                 </div>
                             </td>
 
-                            <!-- AKSI DINAMIS OTOMATIS (4 TAHAP TERPISAH) -->
                             <td id="aksi-kunjungan-<?= $kid ?>" class="whitespace-nowrap px-5 py-4 text-center">
                                 <div class="inline-flex flex-wrap items-center justify-center gap-1.5">
                                     <?php if ($tahap === 1): ?>
@@ -1069,10 +1088,17 @@ require_once __DIR__ . '/../includes/sidebar.php';
                                             class="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100">
                                             Edit Pemeriksaan
                                         </button>
-                                        <button type="button" onclick="bukaModalBuatResepKunjungan(<?= $kid ?>)"
-                                            class="rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-teal-800">
-                                            + Buat Resep
-                                        </button>
+                                        <?php if ($id_rsp > 0): ?>
+                                            <button type="button" onclick="bukaModalBuatResepKunjungan(<?= $kid ?>)"
+                                                class="rounded-lg border border-teal-300 bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-800 hover:bg-teal-100">
+                                                Edit Resep (#R<?= $id_rsp ?>)
+                                            </button>
+                                        <?php else: ?>
+                                            <button type="button" onclick="bukaModalBuatResepKunjungan(<?= $kid ?>)"
+                                                class="rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-teal-800">
+                                                + Buat Resep
+                                            </button>
+                                        <?php endif; ?>
 
                                     <?php else: ?>
                                         <button type="button" onclick="bukaModalDetailKunjungan(<?= $kid ?>)"
@@ -1118,7 +1144,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
 
             <div id="tk_pesan_error" class="hidden rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700"></div>
 
-            <!-- 1. STATUS NOMOR ANTREAN OTOMATIS (TANPA DROPDOWN) -->
+            <!-- 1. STATUS NOMOR ANTREAN OTOMATIS -->
             <div id="tk_auto_antrian_box" class="rounded-xl border border-teal-200 bg-teal-50/70 p-3.5 text-xs">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div>
@@ -1129,7 +1155,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
                 </div>
             </div>
 
-            <!-- 2. CARI & PILIH PASIEN (NO. RM / NAMA / NIK) -->
+            <!-- 2. CARI & PILIH PASIEN -->
             <div class="relative" id="tk_pasien_search_wrap">
                 <label for="tk_cari_pasien" class="mb-1 block text-xs font-semibold text-slate-700">
                     Cari Pasien (No. RM / Nama Pasien / NIK) <span class="text-rose-500">*</span>
@@ -1244,7 +1270,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
 </div>
 
 <!-- =========================================================================
-     MODAL 1: PERIKSA / EDIT PEMERIKSAAN DOKTER (KHUSUS KELUHAN & DIAGNOSIS)
+     MODAL 1: PERIKSA / EDIT PEMERIKSAAN DOKTER
      ========================================================================= -->
 <div id="modalPemeriksaan" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4">
     <div class="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
@@ -1307,7 +1333,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
             <?php endif; ?>
 
             <div class="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
-                Selama resep obat belum dibuat, hasil pemeriksaan ini masih dapat diedit kembali melalui tombol <b>Edit Pemeriksaan</b>.
+                Hasil pemeriksaan tetap dapat diedit sebelum pembayaran <b>Lunas</b> di Kasir (Umum) atau sebelum obat diserahkan oleh <b>Farmasi</b> (BPJS).
             </div>
 
             <div class="flex flex-wrap justify-end gap-2 pt-2">
@@ -1325,14 +1351,14 @@ require_once __DIR__ . '/../includes/sidebar.php';
 </div>
 
 <!-- =========================================================================
-     MODAL 2: BUAT RESEP OBAT PASIEN (TERPISAH & IDENTITAS SERAGAM OBAT.PHP)
+     MODAL 2: BUAT / EDIT RESEP OBAT PASIEN
      ========================================================================= -->
 <div id="modalBuatResep" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4">
     <div class="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
         <div class="mb-4 flex items-center justify-between border-b border-slate-200 pb-3">
             <div>
-                <h3 class="text-lg font-bold text-slate-900">Buat Resep Obat Pasien</h3>
-                <p class="text-xs text-teal-700">Pilih nama obat dari daftar pencarian, jumlah satuan &amp; aturan pakai (1 kunjungan = 1 resep).</p>
+                <h3 id="rk_modal_judul" class="text-lg font-bold text-slate-900">Buat Resep Obat Pasien</h3>
+                <p class="text-xs text-teal-700">Pilih nama obat dari daftar pencarian, jumlah satuan &amp; aturan pakai (stok otomatis disesuaikan saat disimpan).</p>
             </div>
             <button type="button" onclick="toggleModal('modalBuatResep', 0)" class="text-xl text-slate-400 hover:text-slate-600">&times;</button>
         </div>
@@ -1383,7 +1409,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
                 <div id="containerBarisObat" class="space-y-2.5"></div>
 
                 <div class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-2.5 text-xs">
-                    <span class="text-slate-500">Setelah resep disimpan, data pemeriksaan &amp; resep otomatis <b>terkunci</b> untuk Farmasi.</span>
+                    <span class="text-slate-500">Resep terkunci otomatis setelah pembayaran <b>Lunas</b> (Umum) atau obat diserahkan <b>Farmasi</b> (BPJS).</span>
                     <div class="text-right">
                         <span class="text-slate-600">Estimasi Nilai Obat: </span>
                         <span id="estimasiTotalObat" class="text-sm font-bold text-teal-700">Rp 0</span>
@@ -1396,7 +1422,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
                     class="rounded-lg border border-slate-300 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50">
                     Batal
                 </button>
-                <button type="submit"
+                <button type="submit" id="rk_btn_submit"
                     class="rounded-lg bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800">
                     Simpan Resep ke Farmasi &rarr;
                 </button>
@@ -1418,7 +1444,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
                         Selesai &bull; Terkunci
                     </span>
                 </div>
-                <p class="mt-0.5 text-xs text-slate-500">Data pemeriksaan &amp; peresepan dikunci otomatis agar sinkron dengan Farmasi.</p>
+                <p class="mt-0.5 text-xs text-slate-500">Data pemeriksaan &amp; peresepan sudah final dan terkunci.</p>
             </div>
             <button type="button" onclick="toggleModal('modalDetailKunjungan', 0)" class="text-xl text-slate-400 hover:text-slate-600">&times;</button>
         </div>
@@ -1504,7 +1530,7 @@ const escapeHtml = (str) => String(str ?? '')
 const formatRupiah = (num) => 'Rp ' + Number(num || 0).toLocaleString('id-ID');
 
 // =========================================================================
-// 0. LOGIKA MODAL INPUT KUNJUNGAN BARU (NOMOR ANTREAN OTOMATIS TANPA DROPDOWN)
+// 0. LOGIKA MODAL INPUT KUNJUNGAN BARU
 // =========================================================================
 function setStatusBoxAntrean(mode, ant = null, namaPasien = '') {
     const box    = document.getElementById('tk_auto_antrian_box');
@@ -1825,7 +1851,7 @@ function bukaModalPemeriksaan(idKunjungan) {
 
     if (item.tahap === 3) {
         judulEl.textContent   = 'Edit Pemeriksaan Dokter';
-        badgeEl.textContent   = 'Selesai (Belum Ada Resep)';
+        badgeEl.textContent   = item.id_resep > 0 ? `Selesai • Resep #R${item.id_resep} (${item.status_resep})` : 'Selesai (Belum Ada Resep)';
         badgeEl.className     = 'rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 text-[11px] font-semibold text-teal-800';
         btnSub.textContent    = 'Simpan Perubahan Pemeriksaan';
     } else {
@@ -1881,7 +1907,7 @@ function bukaModalPemeriksaan(idKunjungan) {
 }
 
 // =========================================================================
-// 2. MODAL BUAT RESEP OBAT UNTUK KUNJUNGAN (+ BUAT RESEP)
+// 2. MODAL BUAT / EDIT RESEP OBAT UNTUK KUNJUNGAN
 // =========================================================================
 function bukaModalBuatResepKunjungan(idKunjungan) {
     const item = dataKunjunganMap[idKunjungan];
@@ -1892,28 +1918,41 @@ function bukaModalBuatResepKunjungan(idKunjungan) {
         return;
     }
 
-    document.getElementById('r_id_kunjungan').value  = item.id_kunjungan;
-    document.getElementById('rk_nama').textContent     = item.nama_pasien;
-    document.getElementById('rk_rm').textContent       = item.no_rm;
-    document.getElementById('rk_id_badge').textContent = `Kunjungan #K${item.id_kunjungan}`;
-    document.getElementById('rk_nik').textContent      = item.nik || '-';
-    document.getElementById('rk_poli').textContent     = `${item.poli} (${item.dokter})`;
-    document.getElementById('rk_tanggal').textContent  = item.tanggal;
-    document.getElementById('rk_bayar').textContent    = item.jenis_pembayaran;
-    document.getElementById('rk_keluhan').textContent  = item.keluhan || '-';
+    const isEditResep = Number(item.id_resep || 0) > 0;
+    document.getElementById('rk_modal_judul').textContent = isEditResep
+        ? `Edit Resep Obat #R${item.id_resep}`
+        : 'Buat Resep Obat Pasien';
+    document.getElementById('rk_btn_submit').innerHTML = isEditResep
+        ? 'Simpan Perubahan Resep &rarr;'
+        : 'Simpan Resep ke Farmasi &rarr;';
+
+    document.getElementById('r_id_kunjungan').value   = item.id_kunjungan;
+    document.getElementById('rk_nama').textContent      = item.nama_pasien;
+    document.getElementById('rk_rm').textContent        = item.no_rm;
+    document.getElementById('rk_id_badge').textContent  = `Kunjungan #K${item.id_kunjungan}` + (isEditResep ? ` • Resep #R${item.id_resep}` : '');
+    document.getElementById('rk_nik').textContent       = item.nik || '-';
+    document.getElementById('rk_poli').textContent      = `${item.poli} (${item.dokter})`;
+    document.getElementById('rk_tanggal').textContent   = item.tanggal;
+    document.getElementById('rk_bayar').textContent     = item.jenis_pembayaran;
+    document.getElementById('rk_keluhan').textContent   = item.keluhan || '-';
     document.getElementById('rk_diagnosis').textContent = item.diagnosis || '-';
-    document.getElementById('r_tanggal').value       = new Date().toISOString().slice(0, 10);
+    document.getElementById('r_tanggal').value        = new Date().toISOString().slice(0, 10);
 
     document.getElementById('pesanValidasiObat')?.classList.add('hidden');
     const container = document.getElementById('containerBarisObat');
     container.innerHTML = '';
-    tambahBarisObat();
+
+    if (isEditResep && Array.isArray(item.items_resep) && item.items_resep.length > 0) {
+        item.items_resep.forEach(d => tambahBarisObat(d));
+    } else {
+        tambahBarisObat();
+    }
     hitungTotalResep();
 
     toggleModal('modalBuatResep', 1);
 }
 
-function tambahBarisObat() {
+function tambahBarisObat(preset = null) {
     const container = document.getElementById('containerBarisObat');
     const row = document.createElement('div');
     row.className = 'baris-obat-item relative grid gap-2 rounded-xl border border-slate-200 bg-white p-2.5 sm:grid-cols-12';
@@ -1940,7 +1979,25 @@ function tambahBarisObat() {
         </div>
     `;
     container.appendChild(row);
-    row.querySelector('.inp-cari-obat')?.focus();
+
+    if (preset && Number(preset.ID_OBAT || 0) > 0) {
+        const obatMaster = dataObat.find(o => Number(o.ID_OBAT) === Number(preset.ID_OBAT));
+        const harga  = obatMaster ? Number(obatMaster.HARGA || 0) : Number(preset.HARGA || 0);
+        const satuan = obatMaster ? (obatMaster.SATUAN || 'satuan') : (preset.SATUAN || 'satuan');
+        const stokEfektif = obatMaster ? (Number(obatMaster.STOK || 0) + Number(preset.JUMLAH || 0)) : 999;
+
+        row.querySelector('.inp-id-obat').value      = String(preset.ID_OBAT);
+        const inpCari = row.querySelector('.inp-cari-obat');
+        inpCari.value                                = preset.NAMA_OBAT || (obatMaster?.NAMA_OBAT || '');
+        inpCari.dataset.harga                        = String(harga);
+        row.querySelector('.lbl-satuan').textContent = satuan;
+        const inpJml = row.querySelector('.inp-jumlah');
+        inpJml.value                                 = String(preset.JUMLAH || 1);
+        inpJml.max                                   = String(stokEfektif);
+        row.querySelector('.inp-aturan').value       = preset.ATURAN_PAKAI || '';
+    } else {
+        row.querySelector('.inp-cari-obat')?.focus();
+    }
 }
 
 function hapusBarisObat(btn) {
@@ -2124,7 +2181,6 @@ function bukaModalDetailKunjungan(idKunjungan) {
     toggleModal('modalDetailKunjungan', 1);
 }
 
-// Tutup dropdown autocomplete saat klik di luar + auto-open dari query string
 document.addEventListener('click', (e) => {
     if (!e.target.closest('#tk_pasien_search_wrap')) {
         document.getElementById('tk_hasil_pasien')?.classList.add('hidden');
