@@ -48,12 +48,12 @@ function kolom_tabel($conn, string $table): array {
  * Mengambil peta status pelunasan pembayaran per ID_KUNJUNGAN dalam 1 query batch (khusus pasien Umum).
  */
 function get_map_pembayaran_kunjungan($conn, array $kunjungan_ids = []): array {
-    $cek_tbl = @mysqli_query($conn, "SHOW TABLES LIKE 'PEMBAYARAN'");
+    $cek_tbl = @mysqli_query($conn, "SHOW TABLES LIKE 'pembayaran'");
     if (!$cek_tbl || mysqli_num_rows($cek_tbl) === 0) {
         return [];
     }
 
-    $cols = kolom_tabel($conn, 'PEMBAYARAN');
+    $cols = kolom_tabel($conn, 'pembayaran');
     if (!isset($cols['ID_KUNJUNGAN'])) {
         return [];
     }
@@ -68,7 +68,7 @@ function get_map_pembayaran_kunjungan($conn, array $kunjungan_ids = []): array {
     }
 
     $select_status = $status_col ? "`{$status_col}` AS STATUS_VAL" : "'Lunas' AS STATUS_VAL";
-    $rows = db_all($conn, "SELECT ID_KUNJUNGAN, {$select_status} FROM PEMBAYARAN {$where} ORDER BY {$order_col}");
+    $rows = db_all($conn, "SELECT ID_KUNJUNGAN, {$select_status} FROM pembayaran {$where} ORDER BY {$order_col}");
 
     $map = [];
     foreach ($rows as $r) {
@@ -81,7 +81,7 @@ function get_map_pembayaran_kunjungan($conn, array $kunjungan_ids = []): array {
     return $map;
 }
 
-$page_title = 'Kunjungan & Pemeriksaan Dokter';
+$page_title = 'kunjungan & Pemeriksaan dokter';
 
 if (empty($_SESSION['csrf_kunjungan'])) {
     $_SESSION['csrf_kunjungan'] = bin2hex(random_bytes(32));
@@ -91,10 +91,10 @@ $flash_success = $_SESSION['flash_success'] ?? '';
 $flash_error   = $_SESSION['flash_error'] ?? '';
 unset($_SESSION['flash_success'], $_SESSION['flash_error']);
 
-$kol_pasien    = kolom_tabel($conn, 'PASIEN');
-$kol_kunjungan = kolom_tabel($conn, 'KUNJUNGAN');
-$kol_antrian   = kolom_tabel($conn, 'ANTRIAN');
-$kol_resep     = kolom_tabel($conn, 'RESEP');
+$kol_pasien    = kolom_tabel($conn, 'pasien');
+$kol_kunjungan = kolom_tabel($conn, 'kunjungan');
+$kol_antrian   = kolom_tabel($conn, 'antrian');
+$kol_resep     = kolom_tabel($conn, 'resep');
 
 $col_tindakan   = $kol_kunjungan['TINDAKAN'] ?? ($kol_kunjungan['CATATAN_DOKTER'] ?? ($kol_kunjungan['CATATAN'] ?? null));
 $col_kunj_resep = $kol_kunjungan['ID_RESEP'] ?? null;
@@ -109,10 +109,10 @@ $col_psn_bpjs   = $kol_pasien['NO_BPJS'] ?? ($kol_pasien['NOMOR_BPJS'] ?? null);
 $col_psn_hp     = $kol_pasien['NO_HP'] ?? ($kol_pasien['NO_TELP'] ?? ($kol_pasien['TELEPON'] ?? null));
 
 // =========================================================================
-// EVALUASI STATE MACHINE OTOMATIS PER KUNJUNGAN
+// EVALUASI STATE MACHINE OTOMATIS PER kunjungan
 // Aturan Kunci Terpadu:
-// - Pasien Umum: Dokter bebas edit pemeriksaan & resep selama kasir BELUM Lunas.
-// - Pasien BPJS: Bebas kasir; dokter bebas edit pemeriksaan & resep selama
+// - pasien Umum: dokter bebas edit pemeriksaan & resep selama kasir BELUM Lunas.
+// - pasien BPJS: Bebas kasir; dokter bebas edit pemeriksaan & resep selama
 //                farmasi BELUM menyerahkan obat (STATUS_RESEP <> 'Selesai').
 // =========================================================================
 function evaluasi_state_kunjungan(array $row, bool $is_lunas_kasir = false): array {
@@ -129,7 +129,7 @@ function evaluasi_state_kunjungan(array $row, bool $is_lunas_kasir = false): arr
     if ($is_bpjs) {
         $terkunci     = $resep_selesai;
         $alasan_kunci = $terkunci
-            ? "Kunjungan pasien BPJS dikunci otomatis karena Resep #R{$id_resep} sudah berstatus Selesai dan diserahkan oleh Instalasi Farmasi."
+            ? "kunjungan pasien BPJS dikunci otomatis karena resep #R{$id_resep} sudah berstatus Selesai dan diserahkan oleh Instalasi Farmasi."
             : '';
     } else {
         $terkunci     = $is_lunas_kasir;
@@ -155,10 +155,10 @@ function evaluasi_state_kunjungan(array $row, bool $is_lunas_kasir = false): arr
     $info_bayar_teks = $is_bpjs
         ? 'Ditanggung BPJS (Bebas Kasir)'
         : ($is_lunas_kasir ? 'Kasir: Lunas' : 'Kasir: Belum Lunas');
-    $info_resep_teks = $id_resep > 0 ? "Resep #R{$id_resep} ({$status_resep})" : 'Resep: Belum ada';
+    $info_resep_teks = $id_resep > 0 ? "resep #R{$id_resep} ({$status_resep})" : 'resep: Belum ada';
 
     if ($tahap === 1) {
-        $pill_label = 'Menunggu Poli';
+        $pill_label = 'Menunggu poli';
         $pill_cls   = 'border-slate-200 bg-slate-100 text-slate-700';
         $dot_cls    = 'bg-slate-500';
         $sub_status = "{$info_resep_teks} • {$info_bayar_teks}";
@@ -177,7 +177,7 @@ function evaluasi_state_kunjungan(array $row, bool $is_lunas_kasir = false): arr
             $pill_label = 'Selesai (Ditanggung BPJS)';
             $pill_cls   = 'border-emerald-200 bg-emerald-50 text-emerald-800';
             $dot_cls    = 'bg-emerald-600';
-            $sub_status = "Poli: Selesai • {$info_resep_teks}";
+            $sub_status = "poli: Selesai • {$info_resep_teks}";
         } else {
             $pill_label = 'Selesai Diperiksa';
             $pill_cls   = 'border-teal-200 bg-teal-50 text-teal-800';
@@ -186,16 +186,16 @@ function evaluasi_state_kunjungan(array $row, bool $is_lunas_kasir = false): arr
         }
     } else {
         if ($is_bpjs) {
-            $pill_label = 'Selesai & Obat Diserahkan';
+            $pill_label = 'Selesai & obat Diserahkan';
             $pill_cls   = 'border-emerald-200 bg-emerald-50 text-emerald-800';
             $dot_cls    = 'bg-emerald-600';
-            $sub_status = "BPJS • Resep #R{$id_resep}: Selesai";
+            $sub_status = "BPJS • resep #R{$id_resep}: Selesai";
         } else {
             $pill_label = 'Selesai & Lunas';
             $pill_cls   = 'border-emerald-200 bg-emerald-50 text-emerald-800';
             $dot_cls    = 'bg-emerald-600';
-            $resep_teks = $id_resep > 0 ? "Resep #R{$id_resep}: {$status_resep}" : 'Tanpa Resep';
-            $sub_status = "Poli: Selesai • {$resep_teks}";
+            $resep_teks = $id_resep > 0 ? "resep #R{$id_resep}: {$status_resep}" : 'Tanpa resep';
+            $sub_status = "poli: Selesai • {$resep_teks}";
         }
     }
 
@@ -214,7 +214,7 @@ function evaluasi_state_kunjungan(array $row, bool $is_lunas_kasir = false): arr
 }
 
 // =========================================================================
-// 0. POST MODAL 0: INPUT KUNJUNGAN BARU (WAJIB TERHUBUNG KE NOMOR ANTREAN)
+// 0. POST MODAL 0: INPUT kunjungan BARU (WAJIB TERHUBUNG KE NOMOR ANTREAN)
 // =========================================================================
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'tambah_kunjungan') {
     $in_tx = false;
@@ -249,28 +249,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'tamba
         mysqli_begin_transaction($conn);
         $in_tx = true;
 
-        $stmt_p = mysqli_prepare($conn, 'SELECT NO_RM, NAMA_PASIEN FROM PASIEN WHERE NO_RM = ? LIMIT 1');
+        $stmt_p = mysqli_prepare($conn, 'SELECT NO_RM, NAMA_PASIEN FROM pasien WHERE NO_RM = ? LIMIT 1');
         mysqli_stmt_bind_param($stmt_p, 's', $no_rm);
         mysqli_stmt_execute($stmt_p);
         $pasien = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt_p));
         mysqli_stmt_close($stmt_p);
 
         if (!$pasien) {
-            throw new Exception("Pasien dengan No. RM {$no_rm} tidak ditemukan di data pendaftaran pasien.");
+            throw new Exception("pasien dengan No. RM {$no_rm} tidak ditemukan di data pendaftaran pasien.");
         }
 
-        $stmt_d = mysqli_prepare($conn, 'SELECT d.ID_DOKTER, d.NAMA_DOKTER, pl.NAMA_POLI FROM DOKTER d JOIN POLI pl ON pl.ID_POLI = d.ID_POLI WHERE d.ID_DOKTER = ? LIMIT 1');
+        $stmt_d = mysqli_prepare($conn, 'SELECT d.ID_DOKTER, d.NAMA_DOKTER, pl.NAMA_POLI FROM dokter d JOIN poli pl ON pl.ID_POLI = d.ID_POLI WHERE d.ID_DOKTER = ? LIMIT 1');
         mysqli_stmt_bind_param($stmt_d, 'i', $id_dokter);
         mysqli_stmt_execute($stmt_d);
         $dokter = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt_d));
         mysqli_stmt_close($stmt_d);
 
         if (!$dokter) {
-            throw new Exception('Dokter tujuan pemeriksaan tidak valid.');
+            throw new Exception('dokter tujuan pemeriksaan tidak valid.');
         }
 
         $sel_ant_rm_sql = $col_ant_rm !== null ? ", `{$col_ant_rm}` AS NO_RM_ANT" : '';
-        $stmt_a = mysqli_prepare($conn, "SELECT ID_ANTRIAN, NOMOR_ANTRIAN{$sel_ant_rm_sql} FROM ANTRIAN WHERE ID_ANTRIAN = ? LIMIT 1 FOR UPDATE");
+        $stmt_a = mysqli_prepare($conn, "SELECT ID_ANTRIAN, NOMOR_ANTRIAN{$sel_ant_rm_sql} FROM antrian WHERE ID_ANTRIAN = ? LIMIT 1 FOR UPDATE");
         mysqli_stmt_bind_param($stmt_a, 'i', $id_antrian);
         mysqli_stmt_execute($stmt_a);
         $ant = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt_a));
@@ -283,18 +283,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'tamba
             throw new Exception("Nomor antrean {$ant['NOMOR_ANTRIAN']} terdaftar untuk No. RM {$ant['NO_RM_ANT']}, tidak sesuai dengan pasien {$no_rm}.");
         }
 
-        $cek_dup = mysqli_prepare($conn, 'SELECT ID_KUNJUNGAN FROM KUNJUNGAN WHERE ID_ANTRIAN = ? LIMIT 1');
+        $cek_dup = mysqli_prepare($conn, 'SELECT ID_KUNJUNGAN FROM kunjungan WHERE ID_ANTRIAN = ? LIMIT 1');
         mysqli_stmt_bind_param($cek_dup, 'i', $id_antrian);
         mysqli_stmt_execute($cek_dup);
         $sudah_ada = mysqli_fetch_assoc(mysqli_stmt_get_result($cek_dup));
         mysqli_stmt_close($cek_dup);
 
         if ($sudah_ada) {
-            throw new Exception("Nomor antrean {$ant['NOMOR_ANTRIAN']} sudah terdaftar pada Kunjungan #K{$sudah_ada['ID_KUNJUNGAN']}.");
+            throw new Exception("Nomor antrean {$ant['NOMOR_ANTRIAN']} sudah terdaftar pada kunjungan #K{$sudah_ada['ID_KUNJUNGAN']}.");
         }
 
         $ins = mysqli_prepare($conn, "
-            INSERT INTO KUNJUNGAN (NO_RM, ID_DOKTER, ID_ANTRIAN, TANGGAL_KUNJUNGAN, KELUHAN, JENIS_PEMBAYARAN, STATUS_KUNJUNGAN)
+            INSERT INTO kunjungan (NO_RM, ID_DOKTER, ID_ANTRIAN, TANGGAL_KUNJUNGAN, KELUHAN, JENIS_PEMBAYARAN, STATUS_KUNJUNGAN)
             VALUES (?, ?, ?, ?, ?, ?, 'Menunggu')
         ");
         mysqli_stmt_bind_param($ins, 'siisss', $no_rm, $id_dokter, $id_antrian, $tanggal_kunjungan, $keluhan, $jenis_pembayaran);
@@ -303,7 +303,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'tamba
         mysqli_stmt_close($ins);
 
         if ($col_ant_stat !== null) {
-            $upd_ant = mysqli_prepare($conn, "UPDATE ANTRIAN SET `{$col_ant_stat}` = 'Hadir' WHERE ID_ANTRIAN = ? AND `{$col_ant_stat}` IN ('Menunggu', 'Dipanggil', 'Terlewat')");
+            $upd_ant = mysqli_prepare($conn, "UPDATE antrian SET `{$col_ant_stat}` = 'Hadir' WHERE ID_ANTRIAN = ? AND `{$col_ant_stat}` IN ('Menunggu', 'Dipanggil', 'Terlewat')");
             mysqli_stmt_bind_param($upd_ant, 'i', $id_antrian);
             mysqli_stmt_execute($upd_ant);
             mysqli_stmt_close($upd_ant);
@@ -312,7 +312,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'tamba
         mysqli_commit($conn);
         $in_tx = false;
 
-        $_SESSION['flash_success'] = "Kunjungan #K{$id_kunjungan_baru} untuk pasien {$pasien['NAMA_PASIEN']} ({$pasien['NO_RM']}) — Antrean {$ant['NOMOR_ANTRIAN']} ke {$dokter['NAMA_POLI']} ({$dokter['NAMA_DOKTER']}) dengan pembayaran {$jenis_pembayaran} berhasil ditambahkan.";
+        $_SESSION['flash_success'] = "kunjungan #K{$id_kunjungan_baru} untuk pasien {$pasien['NAMA_PASIEN']} ({$pasien['NO_RM']}) — Antrean {$ant['NOMOR_ANTRIAN']} ke {$dokter['NAMA_POLI']} ({$dokter['NAMA_DOKTER']}) dengan pembayaran {$jenis_pembayaran} berhasil ditambahkan.";
         redirect('kunjungan.php');
 
     } catch (Throwable $e) {
@@ -325,28 +325,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'tamba
 }
 
 // =========================================================================
-// 1. AJAX OTOMATIS: SAAT DOKTER KLIK PERIKSA -> STATUS JADI "DALAM PROSES"
+// 1. AJAX OTOMATIS: SAAT dokter KLIK PERIKSA -> STATUS JADI "DALAM PROSES"
 // =========================================================================
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'mulai_periksa') {
     header('Content-Type: application/json; charset=utf-8');
     $id_kunjungan = (int) ($_POST['id_kunjungan'] ?? 0);
 
     if ($id_kunjungan > 0) {
-        $stmt = mysqli_prepare($conn, 'SELECT ID_KUNJUNGAN, ID_ANTRIAN, STATUS_KUNJUNGAN FROM KUNJUNGAN WHERE ID_KUNJUNGAN = ? LIMIT 1');
+        $stmt = mysqli_prepare($conn, 'SELECT ID_KUNJUNGAN, ID_ANTRIAN, STATUS_KUNJUNGAN FROM kunjungan WHERE ID_KUNJUNGAN = ? LIMIT 1');
         mysqli_stmt_bind_param($stmt, 'i', $id_kunjungan);
         mysqli_stmt_execute($stmt);
         $k = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
         mysqli_stmt_close($stmt);
 
         if ($k && strcasecmp(trim((string) $k['STATUS_KUNJUNGAN']), 'Selesai') !== 0) {
-            $upd = mysqli_prepare($conn, "UPDATE KUNJUNGAN SET STATUS_KUNJUNGAN = 'Dalam Proses' WHERE ID_KUNJUNGAN = ? AND STATUS_KUNJUNGAN <> 'Selesai'");
+            $upd = mysqli_prepare($conn, "UPDATE kunjungan SET STATUS_KUNJUNGAN = 'Dalam Proses' WHERE ID_KUNJUNGAN = ? AND STATUS_KUNJUNGAN <> 'Selesai'");
             mysqli_stmt_bind_param($upd, 'i', $id_kunjungan);
             mysqli_stmt_execute($upd);
             mysqli_stmt_close($upd);
 
             $id_ant = (int) ($k['ID_ANTRIAN'] ?? 0);
             if ($id_ant > 0 && $col_ant_stat !== null) {
-                $upd_a = mysqli_prepare($conn, "UPDATE ANTRIAN SET `{$col_ant_stat}` = 'Hadir' WHERE ID_ANTRIAN = ? AND `{$col_ant_stat}` IN ('Menunggu', 'Dipanggil', 'Terlewat')");
+                $upd_a = mysqli_prepare($conn, "UPDATE antrian SET `{$col_ant_stat}` = 'Hadir' WHERE ID_ANTRIAN = ? AND `{$col_ant_stat}` IN ('Menunggu', 'Dipanggil', 'Terlewat')");
                 mysqli_stmt_bind_param($upd_a, 'i', $id_ant);
                 mysqli_stmt_execute($upd_a);
                 mysqli_stmt_close($upd_a);
@@ -386,10 +386,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'simpa
         $stmt = mysqli_prepare($conn, "
             SELECT k.ID_KUNJUNGAN, k.ID_ANTRIAN, k.DIAGNOSIS, k.STATUS_KUNJUNGAN, k.JENIS_PEMBAYARAN,
                    p.NAMA_PASIEN, p.NO_RM,
-                   (SELECT r.ID_RESEP FROM RESEP r WHERE r.ID_KUNJUNGAN = k.ID_KUNJUNGAN ORDER BY r.ID_RESEP DESC LIMIT 1) AS ID_RESEP_AKTIF,
-                   (SELECT r.STATUS_RESEP FROM RESEP r WHERE r.ID_KUNJUNGAN = k.ID_KUNJUNGAN ORDER BY r.ID_RESEP DESC LIMIT 1) AS STATUS_RESEP_AKTIF
-            FROM KUNJUNGAN k
-            JOIN PASIEN p ON p.NO_RM = k.NO_RM
+                   (SELECT r.ID_RESEP FROM resep r WHERE r.ID_KUNJUNGAN = k.ID_KUNJUNGAN ORDER BY r.ID_RESEP DESC LIMIT 1) AS ID_RESEP_AKTIF,
+                   (SELECT r.STATUS_RESEP FROM resep r WHERE r.ID_KUNJUNGAN = k.ID_KUNJUNGAN ORDER BY r.ID_RESEP DESC LIMIT 1) AS STATUS_RESEP_AKTIF
+            FROM kunjungan k
+            JOIN pasien p ON p.NO_RM = k.NO_RM
             WHERE k.ID_KUNJUNGAN = ?
             FOR UPDATE
         ");
@@ -411,14 +411,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'simpa
 
         if ($col_tindakan !== null) {
             $upd = mysqli_prepare($conn, "
-                UPDATE KUNJUNGAN
+                UPDATE kunjungan
                 SET KELUHAN = ?, DIAGNOSIS = ?, `{$col_tindakan}` = ?, STATUS_KUNJUNGAN = 'Selesai'
                 WHERE ID_KUNJUNGAN = ?
             ");
             mysqli_stmt_bind_param($upd, 'sssi', $keluhan, $diagnosis, $tindakan, $id_kunjungan);
         } else {
             $upd = mysqli_prepare($conn, "
-                UPDATE KUNJUNGAN
+                UPDATE kunjungan
                 SET KELUHAN = ?, DIAGNOSIS = ?, STATUS_KUNJUNGAN = 'Selesai'
                 WHERE ID_KUNJUNGAN = ?
             ");
@@ -429,7 +429,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'simpa
 
         $id_antrian = (int) ($row['ID_ANTRIAN'] ?? 0);
         if ($id_antrian > 0 && $col_ant_stat !== null) {
-            $upd_ant = mysqli_prepare($conn, "UPDATE ANTRIAN SET `{$col_ant_stat}` = 'Hadir' WHERE ID_ANTRIAN = ? AND `{$col_ant_stat}` IN ('Menunggu', 'Dipanggil', 'Terlewat', 'Selesai')");
+            $upd_ant = mysqli_prepare($conn, "UPDATE antrian SET `{$col_ant_stat}` = 'Hadir' WHERE ID_ANTRIAN = ? AND `{$col_ant_stat}` IN ('Menunggu', 'Dipanggil', 'Terlewat', 'Selesai')");
             mysqli_stmt_bind_param($upd_ant, 'i', $id_antrian);
             mysqli_stmt_execute($upd_ant);
             mysqli_stmt_close($upd_ant);
@@ -454,7 +454,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'simpa
 }
 
 // =========================================================================
-// 3. POST MODAL 2: BUAT / EDIT RESEP OBAT UNTUK KUNJUNGAN
+// 3. POST MODAL 2: BUAT / EDIT resep obat UNTUK kunjungan
 //    (Menggunakan Trigger Database trg_kembalikan_stok_obat & trg_kurangi_stok_obat
 //     di dalam 1 START TRANSACTION + ROLLBACK otomatis jika stok kurang)
 // =========================================================================
@@ -469,7 +469,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'simpa
         $tanggal_resep = trim((string) ($_POST['tanggal_resep'] ?? date('Y-m-d')));
 
         if ($id_kunjungan <= 0 || $tanggal_resep === '') {
-            throw new Exception('Kunjungan pasien dan tanggal resep wajib diisi.');
+            throw new Exception('kunjungan pasien dan tanggal resep wajib diisi.');
         }
 
         $obat_ids     = $_POST['id_obat'] ?? [];
@@ -513,10 +513,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'simpa
         $stmt = mysqli_prepare($conn, "
             SELECT k.ID_KUNJUNGAN, k.ID_DOKTER, k.DIAGNOSIS, k.STATUS_KUNJUNGAN, k.JENIS_PEMBAYARAN,
                    p.NAMA_PASIEN, p.NO_RM,
-                   (SELECT r.ID_RESEP FROM RESEP r WHERE r.ID_KUNJUNGAN = k.ID_KUNJUNGAN ORDER BY r.ID_RESEP DESC LIMIT 1) AS ID_RESEP_AKTIF,
-                   (SELECT r.STATUS_RESEP FROM RESEP r WHERE r.ID_KUNJUNGAN = k.ID_KUNJUNGAN ORDER BY r.ID_RESEP DESC LIMIT 1) AS STATUS_RESEP_AKTIF
-            FROM KUNJUNGAN k
-            JOIN PASIEN p ON p.NO_RM = k.NO_RM
+                   (SELECT r.ID_RESEP FROM resep r WHERE r.ID_KUNJUNGAN = k.ID_KUNJUNGAN ORDER BY r.ID_RESEP DESC LIMIT 1) AS ID_RESEP_AKTIF,
+                   (SELECT r.STATUS_RESEP FROM resep r WHERE r.ID_KUNJUNGAN = k.ID_KUNJUNGAN ORDER BY r.ID_RESEP DESC LIMIT 1) AS STATUS_RESEP_AKTIF
+            FROM kunjungan k
+            JOIN pasien p ON p.NO_RM = k.NO_RM
             WHERE k.ID_KUNJUNGAN = ?
             FOR UPDATE
         ");
@@ -545,13 +545,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'simpa
 
         // Jika mode edit resep: hapus detail lama (trigger trg_kembalikan_stok_obat otomatis mengembalikan stok lama)
         if ($mode_edit) {
-            $del_det = mysqli_prepare($conn, 'DELETE FROM RESEP_DETAIL WHERE ID_RESEP = ?');
+            $del_det = mysqli_prepare($conn, 'DELETE FROM resep_detail WHERE ID_RESEP = ?');
             mysqli_stmt_bind_param($del_det, 'i', $id_resep_aktif);
             mysqli_stmt_execute($del_det);
             mysqli_stmt_close($del_det);
 
             if ($col_rsp_tgl !== null) {
-                $upd_r = mysqli_prepare($conn, "UPDATE RESEP SET `{$col_rsp_tgl}` = ? WHERE ID_RESEP = ?");
+                $upd_r = mysqli_prepare($conn, "UPDATE resep SET `{$col_rsp_tgl}` = ? WHERE ID_RESEP = ?");
                 mysqli_stmt_bind_param($upd_r, 'si', $tanggal_resep, $id_resep_aktif);
                 mysqli_stmt_execute($upd_r);
                 mysqli_stmt_close($upd_r);
@@ -576,7 +576,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'simpa
                 $params_r[] = (int) $row['ID_DOKTER'];
             }
 
-            $ins_r = mysqli_prepare($conn, 'INSERT INTO RESEP (' . implode(', ', $cols_ins) . ') VALUES (' . implode(', ', $vals_ins) . ')');
+            $ins_r = mysqli_prepare($conn, 'INSERT INTO resep (' . implode(', ', $cols_ins) . ') VALUES (' . implode(', ', $vals_ins) . ')');
             mysqli_stmt_bind_param($ins_r, $types_r, ...$params_r);
             mysqli_stmt_execute($ins_r);
             $id_resep_target = (int) mysqli_insert_id($conn);
@@ -584,7 +584,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'simpa
         }
 
         // Validasi stok dengan FOR UPDATE & INSERT item baru (trigger trg_kurangi_stok_obat otomatis memotong stok)
-        $stmt_ob = mysqli_prepare($conn, 'SELECT NAMA_OBAT, STOK, SATUAN FROM OBAT WHERE ID_OBAT = ? FOR UPDATE');
+        $stmt_ob = mysqli_prepare($conn, 'SELECT NAMA_OBAT, STOK, SATUAN FROM obat WHERE ID_OBAT = ? FOR UPDATE');
         foreach ($items_bersih as $it) {
             mysqli_stmt_bind_param($stmt_ob, 'i', $it['id_obat']);
             mysqli_stmt_execute($stmt_ob);
@@ -600,7 +600,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'simpa
         }
         mysqli_stmt_close($stmt_ob);
 
-        $ins_det = mysqli_prepare($conn, 'INSERT INTO RESEP_DETAIL (ID_RESEP, ID_OBAT, JUMLAH, ATURAN_PAKAI) VALUES (?, ?, ?, ?)');
+        $ins_det = mysqli_prepare($conn, 'INSERT INTO resep_detail (ID_RESEP, ID_OBAT, JUMLAH, ATURAN_PAKAI) VALUES (?, ?, ?, ?)');
         foreach ($items_bersih as $it) {
             mysqli_stmt_bind_param($ins_det, 'iiis', $id_resep_target, $it['id_obat'], $it['jumlah'], $it['aturan']);
             mysqli_stmt_execute($ins_det);
@@ -608,7 +608,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'simpa
         mysqli_stmt_close($ins_det);
 
         if ($col_kunj_resep !== null) {
-            $upd_kr = mysqli_prepare($conn, "UPDATE KUNJUNGAN SET `{$col_kunj_resep}` = ? WHERE ID_KUNJUNGAN = ?");
+            $upd_kr = mysqli_prepare($conn, "UPDATE kunjungan SET `{$col_kunj_resep}` = ? WHERE ID_KUNJUNGAN = ?");
             mysqli_stmt_bind_param($upd_kr, 'ii', $id_resep_target, $id_kunjungan);
             mysqli_stmt_execute($upd_kr);
             mysqli_stmt_close($upd_kr);
@@ -618,8 +618,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'simpa
         $in_tx = false;
 
         $_SESSION['flash_success'] = $mode_edit
-            ? "Perubahan Resep #R{$id_resep_target} untuk pasien {$row['NAMA_PASIEN']} ({$row['NO_RM']}) berhasil disimpan dan stok obat telah disesuaikan otomatis."
-            : "Resep #R{$id_resep_target} untuk pasien {$row['NAMA_PASIEN']} ({$row['NO_RM']}) berhasil dikirim ke Instalasi Farmasi.";
+            ? "Perubahan resep #R{$id_resep_target} untuk pasien {$row['NAMA_PASIEN']} ({$row['NO_RM']}) berhasil disimpan dan stok obat telah disesuaikan otomatis."
+            : "resep #R{$id_resep_target} untuk pasien {$row['NAMA_PASIEN']} ({$row['NO_RM']}) berhasil dikirim ke Instalasi Farmasi.";
         redirect('kunjungan.php');
 
     } catch (Throwable $e) {
@@ -632,7 +632,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'simpa
 }
 
 // =========================================================================
-// 4. POST: HAPUS KUNJUNGAN (HANYA JIKA BELUM SELESAI / BELUM ADA RESEP)
+// 4. POST: HAPUS kunjungan (HANYA JIKA BELUM SELESAI / BELUM ADA resep)
 // =========================================================================
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'hapus_kunjungan') {
     $in_tx = false;
@@ -651,8 +651,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'hapus
 
         $stmt = mysqli_prepare($conn, "
             SELECT k.ID_KUNJUNGAN, k.ID_ANTRIAN, k.STATUS_KUNJUNGAN,
-                   (SELECT COUNT(*) FROM RESEP r WHERE r.ID_KUNJUNGAN = k.ID_KUNJUNGAN) AS JML_RESEP
-            FROM KUNJUNGAN k
+                   (SELECT COUNT(*) FROM resep r WHERE r.ID_KUNJUNGAN = k.ID_KUNJUNGAN) AS JML_RESEP
+            FROM kunjungan k
             WHERE k.ID_KUNJUNGAN = ?
             FOR UPDATE
         ");
@@ -667,17 +667,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'hapus
 
         $map_bayar = get_map_pembayaran_kunjungan($conn, [$id_kunjungan]);
         if ((int) $k['JML_RESEP'] > 0 || ($map_bayar[$id_kunjungan] ?? false) || strcasecmp(trim((string) $k['STATUS_KUNJUNGAN']), 'Selesai') === 0) {
-            throw new Exception('Kunjungan yang sudah selesai diperiksa, memiliki resep, atau tercatat di kasir tidak dapat dihapus.');
+            throw new Exception('kunjungan yang sudah selesai diperiksa, memiliki resep, atau tercatat di kasir tidak dapat dihapus.');
         }
 
-        $del = mysqli_prepare($conn, 'DELETE FROM KUNJUNGAN WHERE ID_KUNJUNGAN = ?');
+        $del = mysqli_prepare($conn, 'DELETE FROM kunjungan WHERE ID_KUNJUNGAN = ?');
         mysqli_stmt_bind_param($del, 'i', $id_kunjungan);
         mysqli_stmt_execute($del);
         mysqli_stmt_close($del);
 
         $id_ant = (int) ($k['ID_ANTRIAN'] ?? 0);
         if ($id_ant > 0 && $col_ant_stat !== null) {
-            $upd_a = mysqli_prepare($conn, "UPDATE ANTRIAN SET `{$col_ant_stat}` = 'Menunggu' WHERE ID_ANTRIAN = ?");
+            $upd_a = mysqli_prepare($conn, "UPDATE antrian SET `{$col_ant_stat}` = 'Menunggu' WHERE ID_ANTRIAN = ?");
             mysqli_stmt_bind_param($upd_a, 'i', $id_ant);
             mysqli_stmt_execute($upd_a);
             mysqli_stmt_close($upd_a);
@@ -699,7 +699,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'hapus
 }
 
 // =========================================================================
-// AMBIL DATA MASTER UNTUK INPUT KUNJUNGAN (PASIEN, ANTREAN, DOKTER & POLI)
+// AMBIL DATA MASTER UNTUK INPUT kunjungan (pasien, ANTREAN, dokter & poli)
 // =========================================================================
 $sel_bpjs = $col_psn_bpjs !== null ? "p.`{$col_psn_bpjs}` AS NO_BPJS," : "'' AS NO_BPJS,";
 $sel_hp   = $col_psn_hp !== null ? "p.`{$col_psn_hp}` AS NO_HP," : "'' AS NO_HP,";
@@ -707,30 +707,30 @@ $sel_hp   = $col_psn_hp !== null ? "p.`{$col_psn_hp}` AS NO_HP," : "'' AS NO_HP,
 $daftar_pasien = db_all(
     $conn,
     "SELECT p.NO_RM, p.NAMA_PASIEN, p.NIK, {$sel_bpjs} {$sel_hp} 1 AS OK
-     FROM PASIEN p
+     FROM pasien p
      ORDER BY p.NO_RM DESC"
 );
 
 $daftar_dokter = db_all(
     $conn,
     "SELECT d.ID_DOKTER, d.NAMA_DOKTER, d.ID_POLI, pl.NAMA_POLI
-     FROM DOKTER d
-     JOIN POLI pl ON pl.ID_POLI = d.ID_POLI
+     FROM dokter d
+     JOIN poli pl ON pl.ID_POLI = d.ID_POLI
      ORDER BY pl.NAMA_POLI ASC, d.NAMA_DOKTER ASC"
 );
 
-$daftar_poli = db_all($conn, 'SELECT ID_POLI, NAMA_POLI FROM POLI ORDER BY NAMA_POLI ASC');
+$daftar_poli = db_all($conn, 'SELECT ID_POLI, NAMA_POLI FROM poli ORDER BY NAMA_POLI ASC');
 
 $antrean_aktif = [];
-$cek_ant_tbl   = @mysqli_query($conn, "SHOW TABLES LIKE 'ANTRIAN'");
+$cek_ant_tbl   = @mysqli_query($conn, "SHOW TABLES LIKE 'antrian'");
 if ($cek_ant_tbl && mysqli_num_rows($cek_ant_tbl) > 0) {
     $sel_a_rm    = $col_ant_rm !== null ? "a.`{$col_ant_rm}` AS NO_RM," : "'' AS NO_RM,";
     $sel_a_stat  = $col_ant_stat !== null ? "a.`{$col_ant_stat}` AS STATUS_ANTRIAN," : "'Menunggu' AS STATUS_ANTRIAN,";
     $sel_a_poli  = $col_ant_poli !== null ? "a.`{$col_ant_poli}` AS ID_POLI," : "0 AS ID_POLI,";
     $sel_a_dok   = $col_ant_dok !== null ? "a.`{$col_ant_dok}` AS ID_DOKTER," : "0 AS ID_DOKTER,";
-    $join_p      = $col_ant_rm !== null ? "LEFT JOIN PASIEN p ON p.NO_RM = a.`{$col_ant_rm}`" : '';
+    $join_p      = $col_ant_rm !== null ? "LEFT JOIN pasien p ON p.NO_RM = a.`{$col_ant_rm}`" : '';
     $sel_p_nama  = $col_ant_rm !== null ? 'p.NAMA_PASIEN, p.NIK,' : "'' AS NAMA_PASIEN, '' AS NIK,";
-    $join_pl     = $col_ant_poli !== null ? "LEFT JOIN POLI pl_a ON pl_a.ID_POLI = a.`{$col_ant_poli}`" : '';
+    $join_pl     = $col_ant_poli !== null ? "LEFT JOIN poli pl_a ON pl_a.ID_POLI = a.`{$col_ant_poli}`" : '';
     $sel_pl_nama = $col_ant_poli !== null ? 'pl_a.NAMA_POLI,' : "'' AS NAMA_POLI,";
 
     $where_tgl = $col_ant_tgl !== null ? "AND DATE(a.`{$col_ant_tgl}`) = CURDATE()" : '';
@@ -739,10 +739,10 @@ if ($cek_ant_tbl && mysqli_num_rows($cek_ant_tbl) > 0) {
     $antrean_aktif = db_all(
         $conn,
         "SELECT a.ID_ANTRIAN, a.NOMOR_ANTRIAN, {$sel_a_rm} {$sel_a_stat} {$sel_a_poli} {$sel_a_dok} {$sel_p_nama} {$sel_pl_nama} 1 AS OK
-         FROM ANTRIAN a
+         FROM antrian a
          {$join_p}
          {$join_pl}
-         WHERE NOT EXISTS (SELECT 1 FROM KUNJUNGAN k WHERE k.ID_ANTRIAN = a.ID_ANTRIAN)
+         WHERE NOT EXISTS (SELECT 1 FROM kunjungan k WHERE k.ID_ANTRIAN = a.ID_ANTRIAN)
          {$where_tgl}
          {$where_st}
          ORDER BY FIELD(UPPER(COALESCE(" . ($col_ant_stat ? "a.`{$col_ant_stat}`" : "'Menunggu'") . ", 'Menunggu')), 'HADIR', 'DIPANGGIL', 'MENUNGGU', 'TERLEWAT'), a.ID_ANTRIAN ASC"
@@ -750,7 +750,7 @@ if ($cek_ant_tbl && mysqli_num_rows($cek_ant_tbl) > 0) {
 }
 
 // =========================================================================
-// AMBIL DATA KUNJUNGAN, RINCIAN RESEP, & MASTER OBAT
+// AMBIL DATA kunjungan, RINCIAN resep, & MASTER obat
 // =========================================================================
 $filter_tanggal = trim((string) ($_GET['tanggal'] ?? ''));
 $filter_status  = trim((string) ($_GET['status'] ?? ''));
@@ -764,13 +764,13 @@ $sql_list = "
            k.JENIS_PEMBAYARAN, k.STATUS_KUNJUNGAN,
            p.NAMA_PASIEN, p.NIK AS NIK_PASIEN,
            d.NAMA_DOKTER, pl.NAMA_POLI, a.NOMOR_ANTRIAN,
-           (SELECT r.ID_RESEP FROM RESEP r WHERE r.ID_KUNJUNGAN = k.ID_KUNJUNGAN ORDER BY r.ID_RESEP DESC LIMIT 1) AS ID_RESEP_AKTIF,
-           (SELECT r.STATUS_RESEP FROM RESEP r WHERE r.ID_KUNJUNGAN = k.ID_KUNJUNGAN ORDER BY r.ID_RESEP DESC LIMIT 1) AS STATUS_RESEP_AKTIF
-    FROM KUNJUNGAN k
-    JOIN PASIEN p ON p.NO_RM = k.NO_RM
-    JOIN DOKTER d ON d.ID_DOKTER = k.ID_DOKTER
-    JOIN POLI pl ON pl.ID_POLI = d.ID_POLI
-    LEFT JOIN ANTRIAN a ON a.ID_ANTRIAN = k.ID_ANTRIAN
+           (SELECT r.ID_RESEP FROM resep r WHERE r.ID_KUNJUNGAN = k.ID_KUNJUNGAN ORDER BY r.ID_RESEP DESC LIMIT 1) AS ID_RESEP_AKTIF,
+           (SELECT r.STATUS_RESEP FROM resep r WHERE r.ID_KUNJUNGAN = k.ID_KUNJUNGAN ORDER BY r.ID_RESEP DESC LIMIT 1) AS STATUS_RESEP_AKTIF
+    FROM kunjungan k
+    JOIN pasien p ON p.NO_RM = k.NO_RM
+    JOIN dokter d ON d.ID_DOKTER = k.ID_DOKTER
+    JOIN poli pl ON pl.ID_POLI = d.ID_POLI
+    LEFT JOIN antrian a ON a.ID_ANTRIAN = k.ID_ANTRIAN
     WHERE 1=1
 ";
 
@@ -821,9 +821,9 @@ if (!empty($kunjungan_ids)) {
                 rd.ID_OBAT, rd.JUMLAH, rd.ATURAN_PAKAI,
                 o.NAMA_OBAT, o.SATUAN, o.HARGA,
                 (rd.JUMLAH * o.HARGA) AS SUBTOTAL
-         FROM RESEP r
-         JOIN RESEP_DETAIL rd ON rd.ID_RESEP = r.ID_RESEP
-         JOIN OBAT o ON o.ID_OBAT = rd.ID_OBAT
+         FROM resep r
+         JOIN resep_detail rd ON rd.ID_RESEP = r.ID_RESEP
+         JOIN obat o ON o.ID_OBAT = rd.ID_OBAT
          WHERE r.ID_KUNJUNGAN IN ({$kids})
          ORDER BY r.ID_RESEP ASC, rd.ID_RESEP_DETAIL ASC"
     );
@@ -881,8 +881,8 @@ unset($r);
 $daftar_obat = db_all(
     $conn,
     'SELECT o.ID_OBAT, o.NAMA_OBAT, o.SATUAN, o.HARGA, o.STOK, g.NAMA_GOLONGAN
-     FROM OBAT o
-     LEFT JOIN GOLONGAN_OBAT g ON g.ID_GOLONGAN = o.ID_GOLONGAN
+     FROM obat o
+     LEFT JOIN golongan_obat g ON g.ID_GOLONGAN = o.ID_GOLONGAN
      ORDER BY o.NAMA_OBAT ASC'
 );
 
@@ -896,7 +896,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
     <header class="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
         <div>
             <p class="text-sm text-slate-500">Pelayanan Rawat Jalan &amp; Rekam Medis</p>
-            <h1 class="text-2xl font-bold text-slate-900">Kunjungan &amp; Pemeriksaan Dokter</h1>
+            <h1 class="text-2xl font-bold text-slate-900">kunjungan &amp; Pemeriksaan dokter</h1>
             <p class="mt-0.5 text-xs text-slate-500">
                 Daftarkan kunjungan pasien yang dipanggil dari antrean/No. RM, tentukan dokter &amp; jenis pembayaran, lalu lanjutkan pemeriksaan hingga resep.
             </p>
@@ -908,7 +908,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
             </a>
             <button type="button" onclick="bukaModalTambahKunjungan()"
                 class="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-teal-800">
-                + Input Kunjungan Baru
+                + Input kunjungan Baru
             </button>
         </div>
     </header>
@@ -923,7 +923,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
     <!-- RINGKASAN STATUS OTOMATIS -->
     <section class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <p class="text-xs font-medium uppercase tracking-wider text-slate-500">Total Kunjungan</p>
+            <p class="text-xs font-medium uppercase tracking-wider text-slate-500">Total kunjungan</p>
             <p class="mt-2 text-2xl font-bold text-slate-900"><?= count($kunjungan_rows) ?></p>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -940,7 +940,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
         </div>
     </section>
 
-    <!-- FILTER KUNJUNGAN -->
+    <!-- FILTER kunjungan -->
     <section class="mb-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
         <form method="GET" class="grid gap-3 md:grid-cols-12">
             <div class="md:col-span-5">
@@ -972,11 +972,11 @@ require_once __DIR__ . '/../includes/sidebar.php';
         </form>
     </section>
 
-    <!-- TABEL DAFTAR KUNJUNGAN -->
+    <!-- TABEL DAFTAR kunjungan -->
     <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         <div class="border-b border-slate-200 px-6 py-4">
-            <h2 class="text-base font-bold text-slate-900">Daftar Kunjungan &amp; Pemeriksaan Poli</h2>
-            <p class="text-xs text-slate-500">Dokter dapat mengedit pemeriksaan &amp; resep sebelum kasir melunasi tagihan (Umum) atau sebelum obat diserahkan farmasi (BPJS).</p>
+            <h2 class="text-base font-bold text-slate-900">Daftar kunjungan &amp; Pemeriksaan poli</h2>
+            <p class="text-xs text-slate-500">dokter dapat mengedit pemeriksaan &amp; resep sebelum kasir melunasi tagihan (Umum) atau sebelum obat diserahkan farmasi (BPJS).</p>
         </div>
 
         <div class="overflow-x-auto">
@@ -984,10 +984,10 @@ require_once __DIR__ . '/../includes/sidebar.php';
                 <thead class="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-600">
                     <tr>
                         <th class="px-5 py-3.5">Tanggal &amp; Antrean</th>
-                        <th class="px-5 py-3.5">Pasien</th>
-                        <th class="px-5 py-3.5">Poli &amp; Dokter</th>
+                        <th class="px-5 py-3.5">pasien</th>
+                        <th class="px-5 py-3.5">poli &amp; dokter</th>
                         <th class="px-5 py-3.5">Keluhan &amp; Diagnosis</th>
-                        <th class="px-5 py-3.5">Status Pemeriksaan &amp; Resep</th>
+                        <th class="px-5 py-3.5">Status Pemeriksaan &amp; resep</th>
                         <th class="px-5 py-3.5 text-center">Aksi</th>
                     </tr>
                 </thead>
@@ -995,7 +995,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
                     <?php if (empty($kunjungan_rows)): ?>
                         <tr>
                             <td colspan="6" class="px-6 py-10 text-center text-slate-400">
-                                Tidak ada data kunjungan yang sesuai filter. Klik <b>+ Input Kunjungan Baru</b> untuk mendaftarkan kunjungan pasien.
+                                Tidak ada data kunjungan yang sesuai filter. Klik <b>+ Input kunjungan Baru</b> untuk mendaftarkan kunjungan pasien.
                             </td>
                         </tr>
                     <?php else: ?>
@@ -1056,13 +1056,13 @@ require_once __DIR__ . '/../includes/sidebar.php';
                                     <?php if ($tahap === 1): ?>
                                         <button type="button" onclick="bukaModalPemeriksaan(<?= $kid ?>)"
                                             class="rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-teal-800">
-                                            Periksa Pasien
+                                            Periksa pasien
                                         </button>
                                         <form method="POST" class="inline" onsubmit="return confirm('Hapus pendaftaran kunjungan <?= e($r['NAMA_PASIEN']) ?> ini?');">
                                             <input type="hidden" name="action" value="hapus_kunjungan">
                                             <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_kunjungan']) ?>">
                                             <input type="hidden" name="id_kunjungan" value="<?= $kid ?>">
-                                            <button type="submit" title="Hapus Kunjungan"
+                                            <button type="submit" title="Hapus kunjungan"
                                                 class="rounded-lg border border-rose-200 bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100">
                                                 <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
                                             </button>
@@ -1077,7 +1077,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
                                             <input type="hidden" name="action" value="hapus_kunjungan">
                                             <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_kunjungan']) ?>">
                                             <input type="hidden" name="id_kunjungan" value="<?= $kid ?>">
-                                            <button type="submit" title="Hapus Kunjungan"
+                                            <button type="submit" title="Hapus kunjungan"
                                                 class="rounded-lg border border-rose-200 bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100">
                                                 <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
                                             </button>
@@ -1091,12 +1091,12 @@ require_once __DIR__ . '/../includes/sidebar.php';
                                         <?php if ($id_rsp > 0): ?>
                                             <button type="button" onclick="bukaModalBuatResepKunjungan(<?= $kid ?>)"
                                                 class="rounded-lg border border-teal-300 bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-800 hover:bg-teal-100">
-                                                Edit Resep (#R<?= $id_rsp ?>)
+                                                Edit resep (#R<?= $id_rsp ?>)
                                             </button>
                                         <?php else: ?>
                                             <button type="button" onclick="bukaModalBuatResepKunjungan(<?= $kid ?>)"
                                                 class="rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-teal-800">
-                                                + Buat Resep
+                                                + Buat resep
                                             </button>
                                         <?php endif; ?>
 
@@ -1108,7 +1108,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
                                         <?php if ($id_rsp > 0): ?>
                                             <button type="button" onclick="bukaModalDetailKunjungan(<?= $kid ?>)"
                                                 class="rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1.5 font-mono text-xs font-bold text-teal-800 hover:bg-teal-100">
-                                                Resep #R<?= $id_rsp ?>
+                                                resep #R<?= $id_rsp ?>
                                             </button>
                                         <?php endif; ?>
                                     <?php endif; ?>
@@ -1124,13 +1124,13 @@ require_once __DIR__ . '/../includes/sidebar.php';
 </main>
 
 <!-- =========================================================================
-     MODAL 0: INPUT KUNJUNGAN BARU (NOMOR ANTREAN OTOMATIS TANPA DROPDOWN)
+     MODAL 0: INPUT kunjungan BARU (NOMOR ANTREAN OTOMATIS TANPA DROPDOWN)
      ========================================================================= -->
 <div id="modalTambahKunjungan" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4">
     <div class="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
         <div class="mb-4 flex items-center justify-between border-b border-slate-200 pb-3">
             <div>
-                <h3 class="text-lg font-bold text-slate-900">Input Kunjungan Pasien Baru</h3>
+                <h3 class="text-lg font-bold text-slate-900">Input kunjungan pasien Baru</h3>
                 <p class="mt-0.5 text-xs text-slate-500">Nomor antrean dipanggil/aktif terpilih otomatis, lalu tentukan dokter tujuan &amp; jenis pembayaran.</p>
             </div>
             <button type="button" onclick="toggleModal('modalTambahKunjungan', 0)" class="text-xl text-slate-400 hover:text-slate-600">&times;</button>
@@ -1155,10 +1155,10 @@ require_once __DIR__ . '/../includes/sidebar.php';
                 </div>
             </div>
 
-            <!-- 2. CARI & PILIH PASIEN -->
+            <!-- 2. CARI & PILIH pasien -->
             <div class="relative" id="tk_pasien_search_wrap">
                 <label for="tk_cari_pasien" class="mb-1 block text-xs font-semibold text-slate-700">
-                    Cari Pasien (No. RM / Nama Pasien / NIK) <span class="text-rose-500">*</span>
+                    Cari pasien (No. RM / Nama pasien / NIK) <span class="text-rose-500">*</span>
                 </label>
                 <div class="relative flex items-center">
                     <input type="text" id="tk_cari_pasien" autocomplete="off"
@@ -1172,7 +1172,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
                 <div id="tk_hasil_pasien" class="hidden absolute left-0 right-0 z-30 mt-1 max-h-56 overflow-y-auto divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white shadow-xl"></div>
             </div>
 
-            <!-- PREVIEW IDENTITAS PASIEN TERPILIH -->
+            <!-- PREVIEW IDENTITAS pasien TERPILIH -->
             <div id="tk_kartu_pasien" class="hidden rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="space-y-1">
@@ -1188,18 +1188,18 @@ require_once __DIR__ . '/../includes/sidebar.php';
                     </div>
                     <button type="button" onclick="resetPilihanPasienKunjungan()"
                         class="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50">
-                        Ganti Pasien
+                        Ganti pasien
                     </button>
                 </div>
             </div>
 
-            <!-- 3. PILIH POLI & DOKTER TUJUAN -->
+            <!-- 3. PILIH poli & dokter TUJUAN -->
             <div class="grid gap-3 sm:grid-cols-12">
                 <div class="sm:col-span-5">
-                    <label for="tk_filter_poli" class="mb-1 block text-xs font-semibold text-slate-700">Filter Poli Tujuan</label>
+                    <label for="tk_filter_poli" class="mb-1 block text-xs font-semibold text-slate-700">Filter poli Tujuan</label>
                     <select id="tk_filter_poli" onchange="filterDokterByPoli(this.value)"
                         class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-xs outline-none focus:border-teal-600">
-                        <option value="">Semua Poli</option>
+                        <option value="">Semua poli</option>
                         <?php foreach ($daftar_poli as $pl): ?>
                             <option value="<?= (int) $pl['ID_POLI'] ?>"><?= e($pl['NAMA_POLI']) ?></option>
                         <?php endforeach; ?>
@@ -1207,11 +1207,11 @@ require_once __DIR__ . '/../includes/sidebar.php';
                 </div>
                 <div class="sm:col-span-7">
                     <label for="tk_id_dokter" class="mb-1 block text-xs font-semibold text-slate-700">
-                        Dokter Pemeriksa Tujuan <span class="text-rose-500">*</span>
+                        dokter Pemeriksa Tujuan <span class="text-rose-500">*</span>
                     </label>
                     <select name="id_dokter" id="tk_id_dokter" required
                         class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-xs font-medium outline-none focus:border-teal-600">
-                        <option value="">-- Pilih Dokter &amp; Poli --</option>
+                        <option value="">-- Pilih dokter &amp; poli --</option>
                         <?php foreach ($daftar_dokter as $dk): ?>
                             <option value="<?= (int) $dk['ID_DOKTER'] ?>" data-poli="<?= (int) $dk['ID_POLI'] ?>">
                                 <?= e($dk['NAMA_POLI']) ?> — <?= e($dk['NAMA_DOKTER']) ?>
@@ -1221,35 +1221,35 @@ require_once __DIR__ . '/../includes/sidebar.php';
                 </div>
             </div>
 
-            <!-- 4. TANGGAL KUNJUNGAN & JENIS PEMBAYARAN -->
+            <!-- 4. TANGGAL kunjungan & JENIS pembayaran -->
             <div class="grid gap-3 sm:grid-cols-12">
                 <div class="sm:col-span-5">
                     <label for="tk_tanggal" class="mb-1 block text-xs font-semibold text-slate-700">
-                        Tanggal Kunjungan <span class="text-rose-500">*</span>
+                        Tanggal kunjungan <span class="text-rose-500">*</span>
                     </label>
                     <input type="date" name="tanggal_kunjungan" id="tk_tanggal" value="<?= date('Y-m-d') ?>" required
                         class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-teal-600">
                 </div>
                 <div class="sm:col-span-7">
                     <label class="mb-1 block text-xs font-semibold text-slate-700">
-                        Jenis Pembayaran <span class="text-rose-500">*</span>
+                        Jenis pembayaran <span class="text-rose-500">*</span>
                     </label>
                     <div class="grid grid-cols-2 gap-2">
                         <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 has-[:checked]:border-amber-500 has-[:checked]:bg-amber-50/70 has-[:checked]:text-amber-900">
                             <input type="radio" name="jenis_pembayaran" id="tk_bayar_umum" value="Umum" checked class="accent-amber-600">
-                            <span>Pasien Umum</span>
+                            <span>pasien Umum</span>
                         </label>
                         <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 has-[:checked]:border-sky-600 has-[:checked]:bg-sky-50/70 has-[:checked]:text-sky-900">
                             <input type="radio" name="jenis_pembayaran" id="tk_bayar_bpjs" value="BPJS" class="accent-sky-600">
-                            <span>Pasien BPJS</span>
+                            <span>pasien BPJS</span>
                         </label>
                     </div>
                 </div>
             </div>
 
-            <!-- 5. KELUHAN AWAL PASIEN -->
+            <!-- 5. KELUHAN AWAL pasien -->
             <div>
-                <label for="tk_keluhan" class="mb-1 block text-xs font-semibold text-slate-700">Keluhan Awal Pasien (Opsional)</label>
+                <label for="tk_keluhan" class="mb-1 block text-xs font-semibold text-slate-700">Keluhan Awal pasien (Opsional)</label>
                 <textarea name="keluhan" id="tk_keluhan" rows="2"
                     class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs outline-none focus:border-teal-600"
                     placeholder="Keluhan singkat saat pendaftaran (dapat dilengkapi oleh dokter saat pemeriksaan)..."></textarea>
@@ -1262,7 +1262,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
                 </button>
                 <button type="submit" id="tk_btn_submit"
                     class="rounded-lg bg-teal-700 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-teal-800">
-                    Simpan Kunjungan Pasien &rarr;
+                    Simpan kunjungan pasien &rarr;
                 </button>
             </div>
         </form>
@@ -1270,14 +1270,14 @@ require_once __DIR__ . '/../includes/sidebar.php';
 </div>
 
 <!-- =========================================================================
-     MODAL 1: PERIKSA / EDIT PEMERIKSAAN DOKTER
+     MODAL 1: PERIKSA / EDIT PEMERIKSAAN dokter
      ========================================================================= -->
 <div id="modalPemeriksaan" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4">
     <div class="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
         <div class="mb-4 flex items-center justify-between border-b border-slate-200 pb-3">
             <div>
                 <div class="flex flex-wrap items-center gap-2">
-                    <h3 id="pm_judul" class="text-lg font-bold text-slate-900">Pemeriksaan Dokter</h3>
+                    <h3 id="pm_judul" class="text-lg font-bold text-slate-900">Pemeriksaan dokter</h3>
                     <span id="pm_badge_status" class="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700">
                         Dalam Proses
                     </span>
@@ -1296,7 +1296,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
                 </div>
                 <p class="text-slate-600">
                     NIK: <span id="pm_nik" class="font-mono font-medium text-slate-800">-</span> &bull;
-                    Poli: <span id="pm_poli" class="font-semibold text-teal-800">-</span> &bull;
+                    poli: <span id="pm_poli" class="font-semibold text-teal-800">-</span> &bull;
                     Tanggal: <span id="pm_tanggal" class="font-medium text-slate-800">-</span> (<span id="pm_bayar">-</span>)
                 </p>
             </div>
@@ -1308,7 +1308,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
             <input type="hidden" name="id_kunjungan" id="pm_id_kunjungan" value="">
 
             <div>
-                <label for="pm_keluhan" class="mb-1 block text-xs font-semibold text-slate-700">Keluhan Pasien</label>
+                <label for="pm_keluhan" class="mb-1 block text-xs font-semibold text-slate-700">Keluhan pasien</label>
                 <textarea id="pm_keluhan" name="keluhan" rows="3"
                     class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-teal-600"
                     placeholder="Tuliskan keluhan utama atau gejala yang disampaikan pasien..."></textarea>
@@ -1316,7 +1316,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
 
             <div>
                 <label for="pm_diagnosis" class="mb-1 block text-xs font-semibold text-slate-700">
-                    Diagnosis Dokter <span class="text-rose-500">*</span>
+                    Diagnosis dokter <span class="text-rose-500">*</span>
                 </label>
                 <textarea id="pm_diagnosis" name="diagnosis" rows="3" required
                     class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-teal-600"
@@ -1351,13 +1351,13 @@ require_once __DIR__ . '/../includes/sidebar.php';
 </div>
 
 <!-- =========================================================================
-     MODAL 2: BUAT / EDIT RESEP OBAT PASIEN
+     MODAL 2: BUAT / EDIT resep obat pasien
      ========================================================================= -->
 <div id="modalBuatResep" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4">
     <div class="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
         <div class="mb-4 flex items-center justify-between border-b border-slate-200 pb-3">
             <div>
-                <h3 id="rk_modal_judul" class="text-lg font-bold text-slate-900">Buat Resep Obat Pasien</h3>
+                <h3 id="rk_modal_judul" class="text-lg font-bold text-slate-900">Buat resep obat pasien</h3>
                 <p class="text-xs text-teal-700">Pilih nama obat dari daftar pencarian, jumlah satuan &amp; aturan pakai (stok otomatis disesuaikan saat disimpan).</p>
             </div>
             <button type="button" onclick="toggleModal('modalBuatResep', 0)" class="text-xl text-slate-400 hover:text-slate-600">&times;</button>
@@ -1377,17 +1377,17 @@ require_once __DIR__ . '/../includes/sidebar.php';
                     </div>
                     <p class="text-slate-600">
                         NIK: <span id="rk_nik" class="font-mono font-medium text-slate-800">-</span> &bull;
-                        Poli: <span id="rk_poli" class="font-semibold text-teal-800">-</span> &bull;
+                        poli: <span id="rk_poli" class="font-semibold text-teal-800">-</span> &bull;
                         Tanggal: <span id="rk_tanggal" class="font-medium text-slate-800">-</span> (<span id="rk_bayar">-</span>)
                     </p>
                     <p class="text-slate-700"><b>Keluhan:</b> <span id="rk_keluhan">-</span></p>
-                    <p class="text-slate-700"><b>Diagnosis Dokter:</b> <span id="rk_diagnosis" class="font-medium text-slate-900">-</span></p>
+                    <p class="text-slate-700"><b>Diagnosis dokter:</b> <span id="rk_diagnosis" class="font-medium text-slate-900">-</span></p>
                 </div>
             </div>
 
             <div class="max-w-xs">
                 <label for="r_tanggal" class="mb-1 block text-xs font-semibold text-slate-700">
-                    Tanggal Resep <span class="text-rose-500">*</span>
+                    Tanggal resep <span class="text-rose-500">*</span>
                 </label>
                 <input type="date" name="tanggal_resep" id="r_tanggal" value="<?= date('Y-m-d') ?>" required
                     class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs outline-none focus:border-teal-600">
@@ -1396,12 +1396,12 @@ require_once __DIR__ . '/../includes/sidebar.php';
             <div class="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5">
                 <div class="mb-2.5 flex items-center justify-between">
                     <div>
-                        <span class="text-xs font-bold uppercase tracking-wider text-slate-700">Rincian Obat yang Diresepkan</span>
+                        <span class="text-xs font-bold uppercase tracking-wider text-slate-700">Rincian obat yang Diresepkan</span>
                         <p class="text-[11px] text-slate-500">Ketik nama obat lalu pilih dari daftar; satuan obat muncul otomatis di sebelah jumlah.</p>
                     </div>
                     <button type="button" onclick="tambahBarisObat()"
                         class="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-900">
-                        + Tambah Baris Obat
+                        + Tambah Baris obat
                     </button>
                 </div>
 
@@ -1409,9 +1409,9 @@ require_once __DIR__ . '/../includes/sidebar.php';
                 <div id="containerBarisObat" class="space-y-2.5"></div>
 
                 <div class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-2.5 text-xs">
-                    <span class="text-slate-500">Resep terkunci otomatis setelah pembayaran <b>Lunas</b> (Umum) atau obat diserahkan <b>Farmasi</b> (BPJS).</span>
+                    <span class="text-slate-500">resep terkunci otomatis setelah pembayaran <b>Lunas</b> (Umum) atau obat diserahkan <b>Farmasi</b> (BPJS).</span>
                     <div class="text-right">
-                        <span class="text-slate-600">Estimasi Nilai Obat: </span>
+                        <span class="text-slate-600">Estimasi Nilai obat: </span>
                         <span id="estimasiTotalObat" class="text-sm font-bold text-teal-700">Rp 0</span>
                     </div>
                 </div>
@@ -1424,7 +1424,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
                 </button>
                 <button type="submit" id="rk_btn_submit"
                     class="rounded-lg bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800">
-                    Simpan Resep ke Farmasi &rarr;
+                    Simpan resep ke Farmasi &rarr;
                 </button>
             </div>
         </form>
@@ -1432,14 +1432,14 @@ require_once __DIR__ . '/../includes/sidebar.php';
 </div>
 
 <!-- =========================================================================
-     MODAL 3: DETAIL KUNJUNGAN & RESEP TERKUNCI (READ-ONLY)
+     MODAL 3: DETAIL kunjungan & resep TERKUNCI (READ-ONLY)
      ========================================================================= -->
 <div id="modalDetailKunjungan" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4">
     <div class="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
         <div class="mb-4 flex items-center justify-between border-b border-slate-200 pb-3">
             <div>
                 <div class="flex items-center gap-2">
-                    <h3 id="det_judul" class="text-lg font-bold text-slate-900">Detail Kunjungan &amp; Resep</h3>
+                    <h3 id="det_judul" class="text-lg font-bold text-slate-900">Detail kunjungan &amp; resep</h3>
                     <span class="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
                         Selesai &bull; Terkunci
                     </span>
@@ -1458,11 +1458,11 @@ require_once __DIR__ . '/../includes/sidebar.php';
                 </div>
                 <p class="text-slate-600">
                     NIK: <span id="det_nik" class="font-mono font-medium text-slate-800">-</span> &bull;
-                    Poli: <span id="det_poli" class="font-semibold text-teal-800">-</span> &bull;
+                    poli: <span id="det_poli" class="font-semibold text-teal-800">-</span> &bull;
                     Tanggal: <span id="det_tanggal" class="font-medium text-slate-800">-</span> (<span id="det_bayar">-</span>)
                 </p>
                 <p class="text-slate-700"><b>Keluhan:</b> <span id="det_keluhan">-</span></p>
-                <p class="text-slate-700"><b>Diagnosis Dokter:</b> <span id="det_diagnosis" class="font-medium text-slate-900">-</span></p>
+                <p class="text-slate-700"><b>Diagnosis dokter:</b> <span id="det_diagnosis" class="font-medium text-slate-900">-</span></p>
                 <?php if ($col_tindakan !== null): ?>
                     <p class="text-slate-700"><b>Tindakan / Anjuran:</b> <span id="det_tindakan">-</span></p>
                 <?php endif; ?>
@@ -1481,7 +1481,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
             <table class="w-full text-left text-xs">
                 <thead class="border-b border-slate-200 bg-slate-100 uppercase text-slate-600">
                     <tr>
-                        <th class="px-3.5 py-2.5">Nama Obat</th>
+                        <th class="px-3.5 py-2.5">Nama obat</th>
                         <th class="px-3.5 py-2.5 text-center">Jumlah</th>
                         <th class="px-3.5 py-2.5">Aturan Pakai</th>
                         <th class="px-3.5 py-2.5 text-right">Subtotal</th>
@@ -1490,7 +1490,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
                 <tbody id="det_tbody_obat" class="divide-y divide-slate-200"></tbody>
                 <tfoot class="border-t border-slate-200 bg-slate-50 font-bold text-slate-900">
                     <tr>
-                        <td id="det_label_total_obat" colspan="3" class="px-3.5 py-2.5 text-right">Total Biaya Obat:</td>
+                        <td id="det_label_total_obat" colspan="3" class="px-3.5 py-2.5 text-right">Total Biaya obat:</td>
                         <td id="det_total_obat" class="px-3.5 py-2.5 text-right text-teal-700">Rp 0</td>
                     </tr>
                 </tfoot>
@@ -1530,7 +1530,7 @@ const escapeHtml = (str) => String(str ?? '')
 const formatRupiah = (num) => 'Rp ' + Number(num || 0).toLocaleString('id-ID');
 
 // =========================================================================
-// 0. LOGIKA MODAL INPUT KUNJUNGAN BARU
+// 0. LOGIKA MODAL INPUT kunjungan BARU
 // =========================================================================
 function setStatusBoxAntrean(mode, ant = null, namaPasien = '') {
     const box    = document.getElementById('tk_auto_antrian_box');
@@ -1555,12 +1555,12 @@ function setStatusBoxAntrean(mode, ant = null, namaPasien = '') {
     } else if (mode === 'pasien_tanpa_antrean') {
         hidAnt.value = '';
         box.className = 'rounded-xl border border-rose-200 bg-rose-50/80 p-3.5 text-xs';
-        desc.innerHTML = `Pasien <b>${escapeHtml(namaPasien)}</b> belum memiliki nomor antrean aktif hari ini. Silakan daftarkan antrean di menu <b>Pendaftaran Pasien</b> terlebih dahulu.`;
+        desc.innerHTML = `pasien <b>${escapeHtml(namaPasien)}</b> belum memiliki nomor antrean aktif hari ini. Silakan daftarkan antrean di menu <b>pendaftaran pasien</b> terlebih dahulu.`;
         badges.innerHTML = `<span class="rounded-full border border-rose-200 bg-white px-2.5 py-0.5 text-[11px] font-bold text-rose-700">Belum Ada Antrean</span>`;
     } else {
         hidAnt.value = '';
         box.className = 'rounded-xl border border-amber-200 bg-amber-50/80 p-3.5 text-xs';
-        desc.innerHTML = `Belum ada nomor antrean aktif/dipanggil hari ini. Silakan ambil antrean di menu <b>Pendaftaran Pasien</b> terlebih dahulu.`;
+        desc.innerHTML = `Belum ada nomor antrean aktif/dipanggil hari ini. Silakan ambil antrean di menu <b>pendaftaran pasien</b> terlebih dahulu.`;
         badges.innerHTML = `<span class="rounded-full border border-amber-200 bg-white px-2.5 py-0.5 text-[11px] font-bold text-amber-800">Antrean Kosong</span>`;
     }
 }
@@ -1700,7 +1700,7 @@ function resetPilihanPasienKunjungan(fokusInput = true) {
             const badges = document.getElementById('tk_auto_antrian_badges');
             box.className = 'rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs';
             desc.innerHTML = 'Pilih pasien yang memiliki antrean aktif di bawah untuk menautkan nomor antreannya secara otomatis.';
-            badges.innerHTML = `<span class="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">Menunggu Pilihan Pasien</span>`;
+            badges.innerHTML = `<span class="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">Menunggu Pilihan pasien</span>`;
         }
         inpCari.focus();
     }
@@ -1731,7 +1731,7 @@ function renderDropdownPasien(keyword = '') {
         });
 
     if (filtered.length === 0) {
-        hasilEl.innerHTML = `<div class="px-3.5 py-3 text-xs text-slate-500">Pasien <b>"${escapeHtml(keyword)}"</b> tidak ditemukan. Pastikan sudah didaftarkan di menu <b>Pendaftaran Pasien</b>.</div>`;
+        hasilEl.innerHTML = `<div class="px-3.5 py-3 text-xs text-slate-500">pasien <b>"${escapeHtml(keyword)}"</b> tidak ditemukan. Pastikan sudah didaftarkan di menu <b>pendaftaran pasien</b>.</div>`;
     } else {
         hasilEl.innerHTML = filtered.slice(0, 25).map(p => {
             const punyaBpjs = String(p.NO_BPJS || '').trim() !== '';
@@ -1796,7 +1796,7 @@ function validasiFormTambahKunjungan(e) {
     const errEl = document.getElementById('tk_pesan_error');
     if (!document.getElementById('tk_no_rm').value) {
         e.preventDefault();
-        errEl.textContent = 'Silakan pilih pasien terlebih dahulu melalui pencarian No. RM / Nama Pasien.';
+        errEl.textContent = 'Silakan pilih pasien terlebih dahulu melalui pencarian No. RM / Nama pasien.';
         errEl.classList.remove('hidden');
         document.getElementById('tk_cari_pasien')?.focus();
         bukaDropdownPasien();
@@ -1804,7 +1804,7 @@ function validasiFormTambahKunjungan(e) {
     }
     if (!document.getElementById('tk_id_antrian').value) {
         e.preventDefault();
-        errEl.textContent = 'Pasien ini belum memiliki nomor antrean aktif hari ini. Silakan daftarkan antrean di menu Pendaftaran Pasien terlebih dahulu.';
+        errEl.textContent = 'pasien ini belum memiliki nomor antrean aktif hari ini. Silakan daftarkan antrean di menu pendaftaran pasien terlebih dahulu.';
         errEl.classList.remove('hidden');
         return false;
     }
@@ -1820,7 +1820,7 @@ function validasiFormTambahKunjungan(e) {
 }
 
 // =========================================================================
-// 1. MODAL PEMERIKSAAN DOKTER (PERIKSA / EDIT PEMERIKSAAN)
+// 1. MODAL PEMERIKSAAN dokter (PERIKSA / EDIT PEMERIKSAAN)
 // =========================================================================
 function bukaModalPemeriksaan(idKunjungan) {
     const item = dataKunjunganMap[idKunjungan];
@@ -1834,7 +1834,7 @@ function bukaModalPemeriksaan(idKunjungan) {
     document.getElementById('pm_id_kunjungan').value = item.id_kunjungan;
     document.getElementById('pm_nama').textContent     = item.nama_pasien;
     document.getElementById('pm_rm').textContent       = item.no_rm;
-    document.getElementById('pm_id_badge').textContent = `Kunjungan #K${item.id_kunjungan}` + (item.antrian ? ` (${item.antrian})` : '');
+    document.getElementById('pm_id_badge').textContent = `kunjungan #K${item.id_kunjungan}` + (item.antrian ? ` (${item.antrian})` : '');
     document.getElementById('pm_nik').textContent      = item.nik || '-';
     document.getElementById('pm_poli').textContent     = `${item.poli} (${item.dokter})`;
     document.getElementById('pm_tanggal').textContent  = item.tanggal;
@@ -1850,12 +1850,12 @@ function bukaModalPemeriksaan(idKunjungan) {
     const btnSub  = document.getElementById('pm_btn_submit');
 
     if (item.tahap === 3) {
-        judulEl.textContent   = 'Edit Pemeriksaan Dokter';
-        badgeEl.textContent   = item.id_resep > 0 ? `Selesai • Resep #R${item.id_resep} (${item.status_resep})` : 'Selesai (Belum Ada Resep)';
+        judulEl.textContent   = 'Edit Pemeriksaan dokter';
+        badgeEl.textContent   = item.id_resep > 0 ? `Selesai • resep #R${item.id_resep} (${item.status_resep})` : 'Selesai (Belum Ada resep)';
         badgeEl.className     = 'rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 text-[11px] font-semibold text-teal-800';
         btnSub.textContent    = 'Simpan Perubahan Pemeriksaan';
     } else {
-        judulEl.textContent   = 'Pemeriksaan Dokter';
+        judulEl.textContent   = 'Pemeriksaan dokter';
         badgeEl.textContent   = 'Dalam Proses';
         badgeEl.className     = 'rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700';
         btnSub.textContent    = 'Simpan Hasil Pemeriksaan';
@@ -1882,7 +1882,7 @@ function bukaModalPemeriksaan(idKunjungan) {
                         <input type="hidden" name="action" value="hapus_kunjungan">
                         <input type="hidden" name="csrf_token" value="${escapeHtml(csrfKunjungan)}">
                         <input type="hidden" name="id_kunjungan" value="${idKunjungan}">
-                        <button type="submit" title="Hapus Kunjungan"
+                        <button type="submit" title="Hapus kunjungan"
                             class="rounded-lg border border-rose-200 bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100">
                             <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
                         </button>
@@ -1907,7 +1907,7 @@ function bukaModalPemeriksaan(idKunjungan) {
 }
 
 // =========================================================================
-// 2. MODAL BUAT / EDIT RESEP OBAT UNTUK KUNJUNGAN
+// 2. MODAL BUAT / EDIT resep obat UNTUK kunjungan
 // =========================================================================
 function bukaModalBuatResepKunjungan(idKunjungan) {
     const item = dataKunjunganMap[idKunjungan];
@@ -1920,16 +1920,16 @@ function bukaModalBuatResepKunjungan(idKunjungan) {
 
     const isEditResep = Number(item.id_resep || 0) > 0;
     document.getElementById('rk_modal_judul').textContent = isEditResep
-        ? `Edit Resep Obat #R${item.id_resep}`
-        : 'Buat Resep Obat Pasien';
+        ? `Edit resep obat #R${item.id_resep}`
+        : 'Buat resep obat pasien';
     document.getElementById('rk_btn_submit').innerHTML = isEditResep
-        ? 'Simpan Perubahan Resep &rarr;'
-        : 'Simpan Resep ke Farmasi &rarr;';
+        ? 'Simpan Perubahan resep &rarr;'
+        : 'Simpan resep ke Farmasi &rarr;';
 
     document.getElementById('r_id_kunjungan').value   = item.id_kunjungan;
     document.getElementById('rk_nama').textContent      = item.nama_pasien;
     document.getElementById('rk_rm').textContent        = item.no_rm;
-    document.getElementById('rk_id_badge').textContent  = `Kunjungan #K${item.id_kunjungan}` + (isEditResep ? ` • Resep #R${item.id_resep}` : '');
+    document.getElementById('rk_id_badge').textContent  = `kunjungan #K${item.id_kunjungan}` + (isEditResep ? ` • resep #R${item.id_resep}` : '');
     document.getElementById('rk_nik').textContent       = item.nik || '-';
     document.getElementById('rk_poli').textContent      = `${item.poli} (${item.dokter})`;
     document.getElementById('rk_tanggal').textContent   = item.tanggal;
@@ -2037,7 +2037,7 @@ function renderDropdownObat(inputEl, keyword = '') {
     });
 
     if (matches.length === 0) {
-        dd.innerHTML = `<div class="px-3 py-2 text-xs text-slate-400">Obat "${escapeHtml(keyword)}" tidak ditemukan.</div>`;
+        dd.innerHTML = `<div class="px-3 py-2 text-xs text-slate-400">obat "${escapeHtml(keyword)}" tidak ditemukan.</div>`;
     } else {
         dd.innerHTML = matches.slice(0, 20).map(o => {
             const stok = Number(o.STOK || 0);
@@ -2124,7 +2124,7 @@ function validasiFormResepKunjungan(e) {
 }
 
 // =========================================================================
-// 3. MODAL DETAIL KUNJUNGAN & RESEP TERKUNCI (READ-ONLY)
+// 3. MODAL DETAIL kunjungan & resep TERKUNCI (READ-ONLY)
 // =========================================================================
 function bukaModalDetailKunjungan(idKunjungan) {
     const item = dataKunjunganMap[idKunjungan];
@@ -2134,7 +2134,7 @@ function bukaModalDetailKunjungan(idKunjungan) {
 
     document.getElementById('det_nama').textContent      = item.nama_pasien;
     document.getElementById('det_rm').textContent        = item.no_rm;
-    document.getElementById('det_id_badge').textContent  = `Kunjungan #K${item.id_kunjungan}` + (item.id_resep ? ` • Resep #R${item.id_resep}` : '');
+    document.getElementById('det_id_badge').textContent  = `kunjungan #K${item.id_kunjungan}` + (item.id_resep ? ` • resep #R${item.id_resep}` : '');
     document.getElementById('det_nik').textContent       = item.nik || '-';
     document.getElementById('det_poli').textContent      = `${item.poli} (${item.dokter})`;
     document.getElementById('det_tanggal').textContent   = item.tanggal;
@@ -2158,7 +2158,7 @@ function bukaModalDetailKunjungan(idKunjungan) {
     let total   = 0;
 
     if (!item.items_resep || item.items_resep.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="4" class="px-3.5 py-4 text-center text-slate-400">Kunjungan ini tidak memiliki resep obat.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="4" class="px-3.5 py-4 text-center text-slate-400">kunjungan ini tidak memiliki resep obat.</td></tr>';
     } else {
         tbody.innerHTML = item.items_resep.map(d => {
             const sub = Number(d.SUBTOTAL || 0);
@@ -2174,8 +2174,8 @@ function bukaModalDetailKunjungan(idKunjungan) {
         }).join('');
     }
     document.getElementById('det_label_total_obat').textContent = isBpjs
-        ? 'Total Nilai Obat (Ditanggung BPJS — Tagihan Pasien Rp 0):'
-        : 'Total Biaya Obat:';
+        ? 'Total Nilai obat (Ditanggung BPJS — Tagihan pasien Rp 0):'
+        : 'Total Biaya obat:';
     document.getElementById('det_total_obat').textContent = formatRupiah(total);
 
     toggleModal('modalDetailKunjungan', 1);
