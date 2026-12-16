@@ -190,9 +190,9 @@ function get_info_resep_pembayaran($conn, int $id_resep): ?array {
         return null;
     }
 
-    $kid      = (int) $info['ID_KUNJUNGAN'];
+    $kid       = (int) $info['ID_KUNJUNGAN'];
     $map_bayar = get_map_pembayaran_kunjungan($conn, [$kid]);
-    $bayar    = evaluasi_status_bayar((string) ($info['JENIS_PEMBAYARAN'] ?? 'Umum'), $map_bayar[$kid] ?? false);
+    $bayar     = evaluasi_status_bayar((string) ($info['JENIS_PEMBAYARAN'] ?? 'Umum'), $map_bayar[$kid] ?? false);
 
     return array_merge($info, $bayar);
 }
@@ -335,7 +335,7 @@ if (isset($_GET['print_resep'])) {
             </table>
 
             <p class="mt-3 text-[11px] text-slate-500">
-                * Harap gunakan obat sesuai aturan pakai yang tertera. Simpan di tempat sejuk dan kering, jauhkan dari jangkauan anak-anak.
+                &bull; Harap gunakan obat sesuai aturan pakai yang tertera. Simpan di tempat sejuk dan kering, jauhkan dari jangkauan anak-anak.
             </p>
 
             <div class="mt-8 grid grid-cols-2 gap-8 text-center text-xs">
@@ -363,6 +363,7 @@ if (isset($_GET['print_resep'])) {
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $act          = $_POST['action'] ?? '';
     $redirect_tab = in_array($_POST['redirect_tab'] ?? '', $allowed_tabs, true) ? $_POST['redirect_tab'] : 'resep';
+    $in_tx        = false;
 
     // 0. AJAX OTOMATIS: Ubah Menunggu -> Diproses saat tombol Siapkan / Rincian diklik
     if ($act === 'mulai_proses_resep') {
@@ -385,7 +386,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     try {
-        // 1. SIMPAN RESEP BARU + RINCIAN OBAT SEKALIGUS
+        // 1. SIMPAN RESEP BARU + RINCIAN OBAT SEKALIGUS (TERKUNCI 1 RESEP / KUNJUNGAN)
         if ($act === 'simpan_resep') {
             $id_kunjungan  = (int) ($_POST['id_kunjungan'] ?? 0);
             $tanggal_resep = trim($_POST['tanggal_resep'] ?? date('Y-m-d'));
@@ -394,24 +395,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($id_kunjungan <= 0 || $tanggal_resep === '') {
                 throw new Exception('Kunjungan pasien dan tanggal resep wajib diisi.');
             }
-
-            $stmt_k = mysqli_prepare($conn, 'SELECT ID_KUNJUNGAN, JENIS_PEMBAYARAN FROM KUNJUNGAN WHERE ID_KUNJUNGAN = ? LIMIT 1');
-            mysqli_stmt_bind_param($stmt_k, 'i', $id_kunjungan);
-            mysqli_stmt_execute($stmt_k);
-            $kunj_valid = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt_k));
-            mysqli_stmt_close($stmt_k);
-
-            if (!$kunj_valid) {
-                throw new Exception('Data kunjungan pasien tidak ditemukan.');
-            }
-
-            $map_bayar_awal = get_map_pembayaran_kunjungan($conn, [$id_kunjungan]);
-            $cek_bayar_awal = evaluasi_status_bayar((string) ($kunj_valid['JENIS_PEMBAYARAN'] ?? 'Umum'), $map_bayar_awal[$id_kunjungan] ?? false);
-            $ditahan_kasir  = ($langsung_sls && $cek_bayar_awal['is_umum'] && !$cek_bayar_awal['is_lunas']);
-            if ($ditahan_kasir) {
-                $langsung_sls = false;
-            }
-            $status_resep = $langsung_sls ? 'Selesai' : 'Menunggu';
 
             $obat_ids     = $_POST['id_obat'] ?? [];
             $jumlah_list  = $_POST['jumlah'] ?? [];
@@ -446,6 +429,49 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             mysqli_begin_transaction($conn);
+            $in_tx = true;
+
+            // Kunci baris KUNJUNGAN agar tidak terjadi race condition pembuatan resep ganda
+            $stmt_k = mysqli_prepare($conn, 'SELECT ID_KUNJUNGAN, JENIS_PEMBAYARAN, STATUS_KUNJUNGAN, DIAGNOSIS FROM KUNJUNGAN WHERE ID_KUNJUNGAN = ? FOR UPDATE');
+            mysqli_stmt_bind_param($stmt_k, 'i', $id_kunjungan);
+            mysqli_stmt_execute($stmt_k);
+            $kunj_valid = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt_k));
+            mysqli_stmt_close($stmt_k);
+
+            if (!$kunj_valid) {
+                throw new Exception('Data kunjungan pasien tidak ditemukan.');
+            }
+
+            // Pastikan dokter sudah menyelesaikan pemeriksaan & mengisi diagnosis
+            if (strcasecmp(trim((string) ($kunj_valid['STATUS_KUNJUNGAN'] ?? '')), 'Selesai') !== 0 || trim((string) ($kunj_valid['DIAGNOSIS'] ?? '')) === '') {
+                throw new Exception('Pasien belum selesai diperiksa oleh dokter. Lengkapi diagnosis pada menu Kunjungan terlebih dahulu sebelum membuat resep.');
+            }
+
+            // PENGAMAN ANTI-RESEP GANDA: 1 Kunjungan hanya boleh memiliki 1 Header Resep
+            $cek_duplikat = mysqli_prepare($conn, 'SELECT ID_RESEP, STATUS_RESEP FROM RESEP WHERE ID_KUNJUNGAN = ? ORDER BY ID_RESEP DESC LIMIT 1 FOR UPDATE');
+            mysqli_stmt_bind_param($cek_duplikat, 'i', $id_kunjungan);
+            mysqli_stmt_execute($cek_duplikat);
+            $resep_ada = mysqli_fetch_assoc(mysqli_stmt_get_result($cek_duplikat));
+            mysqli_stmt_close($cek_duplikat);
+
+            if ($resep_ada) {
+                throw new Exception("Kunjungan ini sudah memiliki Resep #R{$resep_ada['ID_RESEP']} ({$resep_ada['STATUS_RESEP']}). Gunakan menu Kunjungan untuk mengedit resep selama statusnya masih Menunggu.");
+            }
+
+            $map_bayar_awal = get_map_pembayaran_kunjungan($conn, [$id_kunjungan]);
+            $cek_bayar_awal = evaluasi_status_bayar((string) ($kunj_valid['JENIS_PEMBAYARAN'] ?? 'Umum'), $map_bayar_awal[$id_kunjungan] ?? false);
+
+            // Cegah pembuatan resep baru jika pasien Umum sudah melunasi pembayaran kunjungan
+            if ($cek_bayar_awal['is_umum'] && $cek_bayar_awal['is_lunas']) {
+                throw new Exception('Pembayaran kunjungan pasien Umum ini sudah berstatus Lunas di Kasir sehingga tidak dapat dibuatkan resep baru.');
+            }
+
+            $ditahan_kasir = ($langsung_sls && $cek_bayar_awal['is_umum'] && !$cek_bayar_awal['is_lunas']);
+            if ($ditahan_kasir) {
+                $langsung_sls = false;
+            }
+            $status_resep = $langsung_sls ? 'Selesai' : 'Menunggu';
+
             validasi_dan_kunci_stok_obat($conn, $items_bersih);
 
             db_exec($conn, 'INSERT INTO RESEP (ID_KUNJUNGAN, TANGGAL_RESEP, STATUS_RESEP) VALUES (?, ?, ?)', 'iss', $id_kunjungan, $tanggal_resep, $status_resep);
@@ -463,6 +489,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             mysqli_commit($conn);
+            $in_tx = false;
 
             $_SESSION['flash_success'] = match (true) {
                 $ditahan_kasir => "Resep #R{$id_resep_baru} disimpan dengan status Menunggu. Pasien Umum harus melunasi tagihan di sesi Pembayaran terlebih dahulu sebelum resep diselesaikan.",
@@ -488,7 +515,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect('obat.php?tab=resep');
         }
 
-        // 3. TAMBAH ITEM OBAT SUSULAN KE RESEP
+        // 3. TAMBAH ITEM OBAT SUSULAN KE RESEP (DALAM 1 ID_RESEP YANG SAMA)
         if ($act === 'tambah_detail_resep') {
             $id_resep     = (int) ($_POST['id_resep'] ?? 0);
             $id_obat      = (int) ($_POST['id_obat'] ?? 0);
@@ -500,14 +527,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             $info = get_info_resep_pembayaran($conn, $id_resep);
-            if ($info && $info['is_umum'] && !$info['is_lunas']) {
+            if (!$info) {
+                throw new Exception('Data resep tidak ditemukan.');
+            }
+            if ($info['STATUS_RESEP'] === 'Selesai') {
+                throw new Exception("Resep #R{$id_resep} sudah berstatus Selesai dan terkunci.");
+            }
+            if ($info['is_umum'] && !$info['is_lunas']) {
                 throw new Exception("Pembayaran pasien Umum {$info['NAMA_PASIEN']} ({$info['NO_RM']}) belum lunas di sesi Pembayaran / Kasir.");
             }
 
             mysqli_begin_transaction($conn);
+            $in_tx = true;
             validasi_dan_kunci_stok_obat($conn, [['id_obat' => $id_obat, 'jumlah' => $jumlah]]);
             db_exec($conn, 'INSERT INTO RESEP_DETAIL (ID_RESEP, ID_OBAT, JUMLAH, ATURAN_PAKAI) VALUES (?, ?, ?, ?)', 'iiis', $id_resep, $id_obat, $jumlah, $aturan_pakai);
             mysqli_commit($conn);
+            $in_tx = false;
 
             $_SESSION['flash_success'] = "Item obat berhasil ditambahkan ke Resep #R{$id_resep}.";
             redirect("obat.php?tab=resep&open_resep={$id_resep}");
@@ -521,9 +556,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new Exception('Item detail resep tidak valid.');
             }
 
+            $info = get_info_resep_pembayaran($conn, $id_resep);
+            if ($info && $info['STATUS_RESEP'] === 'Selesai') {
+                throw new Exception("Resep #R{$id_resep} sudah berstatus Selesai dan tidak dapat diubah.");
+            }
+
             mysqli_begin_transaction($conn);
+            $in_tx = true;
             db_exec($conn, 'DELETE FROM RESEP_DETAIL WHERE ID_RESEP_DETAIL = ? AND ID_RESEP = ?', 'ii', $id_detail, $id_resep);
             mysqli_commit($conn);
+            $in_tx = false;
 
             $_SESSION['flash_success'] = 'Item obat dihapus dari resep dan stok dikembalikan otomatis.';
             redirect("obat.php?tab=resep&open_resep={$id_resep}");
@@ -537,12 +579,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             mysqli_begin_transaction($conn);
+            $in_tx = true;
             if (has_column($conn, 'KUNJUNGAN', 'ID_RESEP')) {
                 db_exec($conn, 'UPDATE KUNJUNGAN SET ID_RESEP = NULL WHERE ID_RESEP = ?', 'i', $id_resep);
             }
             db_exec($conn, 'DELETE FROM RESEP_DETAIL WHERE ID_RESEP = ?', 'i', $id_resep);
             db_exec($conn, 'DELETE FROM RESEP WHERE ID_RESEP = ?', 'i', $id_resep);
             mysqli_commit($conn);
+            $in_tx = false;
 
             $_SESSION['flash_success'] = "Resep #R{$id_resep} berhasil dihapus dan stok obat dikembalikan otomatis.";
             redirect('obat.php?tab=resep');
@@ -606,7 +650,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect('obat.php?tab=golongan');
         }
     } catch (Throwable $e) {
-        if (mysqli_errno($conn)) {
+        if ($in_tx || mysqli_errno($conn)) {
             @mysqli_rollback($conn);
         }
         $msg = $e->getMessage();
@@ -647,15 +691,15 @@ $kunjungan_cari_list = db_all(
             k.JENIS_PEMBAYARAN, k.STATUS_KUNJUNGAN,
             ps.NAMA_PASIEN, ps.NIK AS NIK_PASIEN,
             d.NAMA_DOKTER, pl.NAMA_POLI, a.NOMOR_ANTRIAN,
-            r.ID_RESEP AS EXISTING_RESEP_ID, r.STATUS_RESEP AS EXISTING_RESEP_STATUS
+            (SELECT r.ID_RESEP FROM RESEP r WHERE r.ID_KUNJUNGAN = k.ID_KUNJUNGAN ORDER BY r.ID_RESEP DESC LIMIT 1) AS EXISTING_RESEP_ID,
+            (SELECT r.STATUS_RESEP FROM RESEP r WHERE r.ID_KUNJUNGAN = k.ID_KUNJUNGAN ORDER BY r.ID_RESEP DESC LIMIT 1) AS EXISTING_RESEP_STATUS
      FROM KUNJUNGAN k
      JOIN PASIEN ps ON k.NO_RM = ps.NO_RM
      JOIN DOKTER d ON k.ID_DOKTER = d.ID_DOKTER
      JOIN POLI pl ON d.ID_POLI = pl.ID_POLI
      LEFT JOIN ANTRIAN a ON k.ID_ANTRIAN = a.ID_ANTRIAN
-     LEFT JOIN RESEP r ON r.ID_KUNJUNGAN = k.ID_KUNJUNGAN
      ORDER BY (k.TANGGAL_KUNJUNGAN = CURDATE()) DESC,
-              (r.ID_RESEP IS NULL) DESC,
+              (EXISTING_RESEP_ID IS NULL) DESC,
               FIELD(k.STATUS_KUNJUNGAN, "Selesai", "Dalam Proses", "Menunggu"),
               k.TANGGAL_KUNJUNGAN DESC,
               k.ID_KUNJUNGAN DESC'
@@ -1135,14 +1179,14 @@ require_once __DIR__ . '/../includes/sidebar.php';
 </div>
 
 <!-- ========================================================================= -->
-<!-- MODAL 1: BUAT RESEP BARU (PENCARIAN PASIEN + PENCARIAN OBAT & SATUAN)     -->
+<!-- MODAL 1: BUAT RESEP BARU (PENCARIAN PASIEN + PENGAMAN ANTI-RESEP GANDA)   -->
 <!-- ========================================================================= -->
 <div id="modalBuatResep" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4">
     <div class="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
         <div class="mb-4 flex items-center justify-between border-b border-slate-200 pb-3">
             <div>
                 <h3 class="text-lg font-bold text-slate-900">Buat Resep Obat Pasien</h3>
-                <p class="text-xs text-teal-700">Cari kunjungan pasien (No. RM / NIK / Nama), lalu cari nama obat, jumlah satuan &amp; aturan pakai.</p>
+                <p class="text-xs text-teal-700">Cari kunjungan pasien yang sudah selesai diperiksa (1 kunjungan = 1 resep), lalu pilih obat &amp; aturan pakai.</p>
             </div>
             <button type="button" onclick="toggleModal('modalBuatResep', 0)" class="text-xl text-slate-400 hover:text-slate-600">&times;</button>
         </div>
@@ -1204,7 +1248,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
                         Ganti Pasien
                     </button>
                 </div>
-                <div id="rk_warning_existing" class="mt-2 hidden rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] font-medium text-amber-800"></div>
+                <div id="rk_warning_existing" class="mt-2.5 hidden rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-900"></div>
             </div>
 
             <!-- DAFTAR OBAT YANG DIRESEPKAN -->
@@ -1237,12 +1281,12 @@ require_once __DIR__ . '/../includes/sidebar.php';
                     class="rounded-lg border border-slate-300 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50">
                     Batal
                 </button>
-                <button type="submit" onclick="document.getElementById('r_langsung_selesai').value='0';"
-                    class="rounded-lg border border-teal-700 bg-white px-4 py-2 text-xs font-semibold text-teal-700 hover:bg-teal-50">
+                <button type="submit" id="btnSimpanResepMenunggu" onclick="document.getElementById('r_langsung_selesai').value='0';"
+                    class="rounded-lg border border-teal-700 bg-white px-4 py-2 text-xs font-semibold text-teal-700 hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-50">
                     Simpan Resep (Menunggu)
                 </button>
-                <button type="submit" onclick="document.getElementById('r_langsung_selesai').value='1';"
-                    class="rounded-lg bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800">
+                <button type="submit" id="btnSimpanResepSelesai" onclick="document.getElementById('r_langsung_selesai').value='1';"
+                    class="rounded-lg bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50">
                     Simpan &amp; Selesai &rarr;
                 </button>
             </div>
@@ -1420,6 +1464,8 @@ const dataObat          = <?= json_encode($obat_list, JSON_HEX_TAG | JSON_HEX_AP
 const dataResep         = <?= json_encode($resep_list, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
 const detailByResep     = <?= json_encode($detail_by_resep, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
 
+let kunjunganTerpilihAktif = null;
+
 const toggleModal = (id, s) => {
     const el = document.getElementById(id);
     if (el) {
@@ -1484,8 +1530,20 @@ function cekBisaSelesaiResep(e, idResep) {
 const cekBisaSelesaiDariModal = (e) => cekBisaSelesaiResep(e, Number(document.getElementById('modal_selesai_id_resep')?.value || 0));
 
 // =========================================================================
-// PENCARIAN KUNJUNGAN PASIEN (NO. RM / NIK / NAMA)
+// PENCARIAN KUNJUNGAN PASIEN (NO. RM / NIK / NAMA) + PENGAMAN ANTI-GANDA
 // =========================================================================
+function setTombolSimpanResepAktif(aktif) {
+    const b1 = document.getElementById('btnSimpanResepMenunggu');
+    const b2 = document.getElementById('btnSimpanResepSelesai');
+    if (b1) b1.disabled = !aktif;
+    if (b2) b2.disabled = !aktif;
+}
+
+function bukaResepExistingDariModalBuat(idResep) {
+    toggleModal('modalBuatResep', 0);
+    bukaDetailResep(idResep);
+}
+
 function cariKunjunganResep() {
     const inputEl = document.getElementById('r_cari_kunjungan');
     const pesanEl = document.getElementById('pesanCariKunjungan');
@@ -1526,7 +1584,19 @@ function cariKunjunganResep() {
     }
 
     hasilEl.innerHTML = matches.slice(0, 12).map(k => {
-        const hasResep = Boolean(k.EXISTING_RESEP_ID);
+        const hasResep     = Boolean(k.EXISTING_RESEP_ID);
+        const belumPeriksa = (String(k.STATUS_KUNJUNGAN || '') !== 'Selesai' || !String(k.DIAGNOSIS || '').trim());
+
+        let badgeText = 'Siap Diresepkan';
+        let badgeCls  = 'border-emerald-200 bg-emerald-50 text-emerald-700';
+        if (hasResep) {
+            badgeText = `Sudah ada #R${escapeHtml(k.EXISTING_RESEP_ID)} (${escapeHtml(k.EXISTING_RESEP_STATUS)})`;
+            badgeCls  = 'border-amber-200 bg-amber-50 text-amber-700';
+        } else if (belumPeriksa) {
+            badgeText = 'Belum Diperiksa';
+            badgeCls  = 'border-rose-200 bg-rose-50 text-rose-700';
+        }
+
         return `
             <button type="button" onclick='pilihKunjunganResep(${JSON.stringify(k).replace(/'/g, "&#39;")})'
                 class="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left hover:bg-teal-50">
@@ -1540,8 +1610,8 @@ function cariKunjunganResep() {
                         ${escapeHtml(k.TANGGAL_KUNJUNGAN)} &bull; ${escapeHtml(k.NAMA_POLI)} (${escapeHtml(k.NAMA_DOKTER)}) &bull; Diagnosis: <b>${escapeHtml(k.DIAGNOSIS || 'Belum diisi')}</b>
                     </p>
                 </div>
-                <span class="shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${hasResep ? 'border-amber-200 bg-amber-50 text-amber-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}">
-                    ${hasResep ? `Sudah ada #R${escapeHtml(k.EXISTING_RESEP_ID)}` : 'Siap Diresepkan'}
+                <span class="shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${badgeCls}">
+                    ${badgeText}
                 </span>
             </button>
         `;
@@ -1550,6 +1620,7 @@ function cariKunjunganResep() {
 }
 
 function pilihKunjunganResep(k) {
+    kunjunganTerpilihAktif = k;
     document.getElementById('r_id_kunjungan').value   = k.ID_KUNJUNGAN;
     document.getElementById('r_cari_kunjungan').value = `${k.NO_RM} - ${k.NAMA_PASIEN}`;
     document.getElementById('hasilCariKunjungan').classList.add('hidden');
@@ -1565,23 +1636,55 @@ function pilihKunjunganResep(k) {
     document.getElementById('rk_keluhan').textContent   = k.KELUHAN || '-';
     document.getElementById('rk_diagnosis').textContent = k.DIAGNOSIS || 'Belum tercatat';
 
-    const warnEl = document.getElementById('rk_warning_existing');
-    if (k.EXISTING_RESEP_ID) {
-        warnEl.innerHTML = `Catatan: Kunjungan ini sudah memiliki resep <b>#R${escapeHtml(k.EXISTING_RESEP_ID)}</b> (${escapeHtml(k.EXISTING_RESEP_STATUS)}). Menyimpan form ini akan membuat resep tambahan baru.`;
+    const warnEl       = document.getElementById('rk_warning_existing');
+    const hasResep     = Boolean(k.EXISTING_RESEP_ID);
+    const belumPeriksa = (String(k.STATUS_KUNJUNGAN || '') !== 'Selesai' || !String(k.DIAGNOSIS || '').trim());
+
+    if (hasResep) {
+        const idExisting = Number(k.EXISTING_RESEP_ID);
+        warnEl.innerHTML = `
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <span>Kunjungan ini sudah memiliki Resep <b>#R${idExisting}</b> (${escapeHtml(k.EXISTING_RESEP_STATUS)}). Sistem hanya mengizinkan <b>1 resep per kunjungan</b>.</span>
+                <div class="flex items-center gap-1.5">
+                    <button type="button" onclick="bukaResepExistingDariModalBuat(${idExisting})"
+                        class="rounded-md bg-amber-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-amber-800">
+                        Buka Resep #R${idExisting}
+                    </button>
+                    <a href="kunjungan.php" class="rounded-md border border-amber-400 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-900 hover:bg-amber-100">
+                        Ke Menu Kunjungan
+                    </a>
+                </div>
+            </div>
+        `;
         warnEl.classList.remove('hidden');
+        setTombolSimpanResepAktif(false);
+    } else if (belumPeriksa) {
+        warnEl.innerHTML = `
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <span>Pasien ini belum selesai diperiksa oleh dokter (diagnosis belum diisi). Selesaikan pemeriksaan di menu <b>Kunjungan</b> terlebih dahulu.</span>
+                <a href="kunjungan.php" class="rounded-md bg-rose-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-rose-800">
+                    Ke Menu Kunjungan &rarr;
+                </a>
+            </div>
+        `;
+        warnEl.classList.remove('hidden');
+        setTombolSimpanResepAktif(false);
     } else {
         warnEl.classList.add('hidden');
+        setTombolSimpanResepAktif(true);
     }
 
     document.getElementById('kartuKunjunganTerpilih').classList.remove('hidden');
 }
 
 function resetPilihanKunjungan() {
+    kunjunganTerpilihAktif = null;
     document.getElementById('r_id_kunjungan').value   = '';
     document.getElementById('r_cari_kunjungan').value = '';
     document.getElementById('kartuKunjunganTerpilih').classList.add('hidden');
     document.getElementById('hasilCariKunjungan').classList.add('hidden');
     document.getElementById('pesanCariKunjungan').classList.add('hidden');
+    setTombolSimpanResepAktif(true);
     document.getElementById('r_cari_kunjungan').focus();
 }
 
@@ -1841,6 +1944,18 @@ function validasiFormResep(e) {
         document.getElementById('r_cari_kunjungan').focus();
         return false;
     }
+
+    if (kunjunganTerpilihAktif) {
+        if (kunjunganTerpilihAktif.EXISTING_RESEP_ID) {
+            e.preventDefault();
+            return false;
+        }
+        if (String(kunjunganTerpilihAktif.STATUS_KUNJUNGAN || '') !== 'Selesai' || !String(kunjunganTerpilihAktif.DIAGNOSIS || '').trim()) {
+            e.preventDefault();
+            return false;
+        }
+    }
+
     const ok = validasiPickerDalamContainer(
         document.getElementById('containerBarisObat'),
         document.getElementById('pesanValidasiObat'),

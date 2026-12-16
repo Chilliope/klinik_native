@@ -3,6 +3,8 @@ session_start();
 require_once __DIR__ . '/../includes/auth.php';
 require_login();
 
+date_default_timezone_set('Asia/Makassar');
+
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../config/database.php';
 
@@ -23,6 +25,19 @@ if (isset($_GET['reset_panggilan'])) {
 // Urutan pasien yang dipanggil kembali
 if (!isset($_SESSION['urutan_panggil_kembali'])) {
     $_SESSION['urutan_panggil_kembali'] = [];
+}
+
+// Sinkronisasi: pastikan status antrean yang sudah diperiksa dokter tetap tercatat sebagai 'Hadir'
+$stmtSyncHadir = mysqli_prepare($conn, "
+    UPDATE antrian
+    SET STATUS_ANTRIAN = 'Hadir'
+    WHERE TANGGAL_ANTRIAN = ?
+      AND STATUS_ANTRIAN = 'Selesai'
+");
+if ($stmtSyncHadir) {
+    mysqli_stmt_bind_param($stmtSyncHadir, "s", $tanggalHariIni);
+    mysqli_stmt_execute($stmtSyncHadir);
+    mysqli_stmt_close($stmtSyncHadir);
 }
 
 // Proses aksi antrean
@@ -175,14 +190,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     mysqli_stmt_execute($stmtUpdate);
 
-if (
-    mysqli_stmt_affected_rows($stmtUpdate) > 0 ||
-    (
-        $aksi === 'panggil' &&
-        $statusLama === 'Dipanggil' &&
-        $statusBaru === 'Dipanggil'
-    )
-) {
+    if (
+        mysqli_stmt_affected_rows($stmtUpdate) > 0 ||
+        (
+            $aksi === 'panggil' &&
+            $statusLama === 'Dipanggil' &&
+            $statusBaru === 'Dipanggil'
+        )
+    ) {
 
         $_SESSION['flash'] = [
             'type' => 'success',
@@ -254,6 +269,7 @@ $sqlAktif = "
         a.NOMOR_ANTRIAN,
         a.WAKTU_AMBIL,
         a.STATUS_ANTRIAN,
+        p.NO_RM,
         p.NAMA_PASIEN,
         po.NAMA_POLI
     FROM antrian a
@@ -288,6 +304,7 @@ $stmtHadir = mysqli_prepare($conn, "
         a.NOMOR_ANTRIAN,
         a.WAKTU_AMBIL,
         a.STATUS_ANTRIAN,
+        p.NO_RM,
         p.NAMA_PASIEN,
         po.NAMA_POLI
     FROM antrian a
@@ -309,6 +326,7 @@ $stmtTerlewat = mysqli_prepare($conn, "
         a.NOMOR_ANTRIAN,
         a.WAKTU_AMBIL,
         a.STATUS_ANTRIAN,
+        p.NO_RM,
         p.NAMA_PASIEN,
         po.NAMA_POLI
     FROM antrian a
@@ -456,7 +474,8 @@ require_once __DIR__ . '/../includes/sidebar.php';
                                 </td>
 
                                 <td class="px-5 py-4 text-slate-700">
-                                    <?= e($row['NAMA_PASIEN']); ?>
+                                    <div class="font-medium text-slate-800"><?= e($row['NAMA_PASIEN']); ?></div>
+                                    <div class="font-mono text-xs text-slate-400"><?= e($row['NO_RM']); ?></div>
                                 </td>
 
                                 <td class="px-5 py-4 text-slate-700">
@@ -571,7 +590,10 @@ require_once __DIR__ . '/../includes/sidebar.php';
                             <tr class="hover:bg-green-50">
                                 <td class="px-5 py-4 text-slate-500"><?= $noHadir++; ?></td>
                                 <td class="px-5 py-4 font-semibold text-slate-800"><?= e($row['NOMOR_ANTRIAN']); ?></td>
-                                <td class="px-5 py-4 text-slate-700"><?= e($row['NAMA_PASIEN']); ?></td>
+                                <td class="px-5 py-4 text-slate-700">
+                                    <div class="font-medium text-slate-800"><?= e($row['NAMA_PASIEN']); ?></div>
+                                    <div class="font-mono text-xs text-slate-400"><?= e($row['NO_RM']); ?></div>
+                                </td>
                                 <td class="px-5 py-4 text-slate-700"><?= e($row['NAMA_POLI']); ?></td>
                                 <td class="px-5 py-4 text-slate-600"><?= e($row['WAKTU_AMBIL']); ?></td>
                                 <td class="px-5 py-4">
@@ -637,7 +659,8 @@ require_once __DIR__ . '/../includes/sidebar.php';
                                 </td>
 
                                 <td class="px-5 py-4 text-slate-700">
-                                    <?= e($row['NAMA_PASIEN']); ?>
+                                    <div class="font-medium text-slate-800"><?= e($row['NAMA_PASIEN']); ?></div>
+                                    <div class="font-mono text-xs text-slate-400"><?= e($row['NO_RM']); ?></div>
                                 </td>
 
                                 <td class="px-5 py-4 text-slate-700">
