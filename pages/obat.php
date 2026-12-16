@@ -28,19 +28,19 @@ $raw_role = $_SESSION['id_role']
     ?? 0;
 
 $role_id       = (int) $raw_role;
-$kelola_master = ($role_id === 1); // Master Obat & Golongan khusus Administrator
+$kelola_master = ($role_id === 1); // Master obat & Golongan khusus Administrator
 
 $label_role = match ($role_id) {
     1       => 'Administrator',
-    3       => 'Dokter Pemeriksa',
+    3       => 'dokter Pemeriksa',
     default => 'Pengguna',
 };
 
 $allowed_tabs = ['resep', 'obat', 'golongan'];
 $active_tab   = in_array($_GET['tab'] ?? '', $allowed_tabs, true) ? $_GET['tab'] : 'resep';
 $page_title   = match ($active_tab) {
-    'obat'     => 'Data Master Obat',
-    'golongan' => 'Golongan Obat',
+    'obat'     => 'Data Master obat',
+    'golongan' => 'Golongan obat',
     default    => 'Peresepan & Farmasi',
 };
 
@@ -84,10 +84,10 @@ function require_master_access(bool $kelola_master, string $aksi_label): void {
 }
 
 /**
- * Mengunci baris OBAT (FOR UPDATE) dan memvalidasi kecukupan stok sebelum transaksi resep.
+ * Mengunci baris obat (FOR UPDATE) dan memvalidasi kecukupan stok sebelum transaksi resep.
  */
 function validasi_dan_kunci_stok_obat($conn, array $items): void {
-    $stmt = mysqli_prepare($conn, 'SELECT NAMA_OBAT, STOK, SATUAN FROM OBAT WHERE ID_OBAT = ? FOR UPDATE');
+    $stmt = mysqli_prepare($conn, 'SELECT NAMA_OBAT, STOK, SATUAN FROM obat WHERE ID_OBAT = ? FOR UPDATE');
     foreach ($items as $item) {
         $id_obat = (int) $item['id_obat'];
         $jumlah  = (int) $item['jumlah'];
@@ -111,13 +111,13 @@ function validasi_dan_kunci_stok_obat($conn, array $items): void {
  * Mengambil peta kelunasan pembayaran per ID_KUNJUNGAN dalam 1 query (menghindari N+1 query).
  */
 function get_map_pembayaran_kunjungan($conn, array $kunjungan_ids = []): array {
-    $cek_tbl = mysqli_query($conn, "SHOW TABLES LIKE 'PEMBAYARAN'");
+    $cek_tbl = mysqli_query($conn, "SHOW TABLES LIKE 'pembayaran'");
     if (!$cek_tbl || mysqli_num_rows($cek_tbl) === 0) {
         return [];
     }
 
     $cols = [];
-    $res_col = mysqli_query($conn, 'SHOW COLUMNS FROM PEMBAYARAN');
+    $res_col = mysqli_query($conn, 'SHOW COLUMNS FROM pembayaran');
     while ($res_col && ($c = mysqli_fetch_assoc($res_col))) {
         $cols[] = strtoupper($c['Field']);
     }
@@ -142,7 +142,7 @@ function get_map_pembayaran_kunjungan($conn, array $kunjungan_ids = []): array {
     }
 
     $select_status = $status_col ? "{$status_col} AS STATUS_VAL" : "'Lunas' AS STATUS_VAL";
-    $rows = db_all($conn, "SELECT ID_KUNJUNGAN, {$select_status} FROM PEMBAYARAN {$where} ORDER BY {$order_col}");
+    $rows = db_all($conn, "SELECT ID_KUNJUNGAN, {$select_status} FROM pembayaran {$where} ORDER BY {$order_col}");
 
     $map = [];
     foreach ($rows as $r) {
@@ -176,9 +176,9 @@ function get_info_resep_pembayaran($conn, int $id_resep): ?array {
         $conn,
         'SELECT r.ID_RESEP, r.ID_KUNJUNGAN, r.STATUS_RESEP,
                 k.NO_RM, k.JENIS_PEMBAYARAN, ps.NAMA_PASIEN
-         FROM RESEP r
-         JOIN KUNJUNGAN k ON r.ID_KUNJUNGAN = k.ID_KUNJUNGAN
-         JOIN PASIEN ps ON k.NO_RM = ps.NO_RM
+         FROM resep r
+         JOIN kunjungan k ON r.ID_KUNJUNGAN = k.ID_KUNJUNGAN
+         JOIN pasien ps ON k.NO_RM = ps.NO_RM
          WHERE r.ID_RESEP = ? LIMIT 1'
     );
     mysqli_stmt_bind_param($stmt, 'i', $id_resep);
@@ -198,7 +198,7 @@ function get_info_resep_pembayaran($conn, int $id_resep): ?array {
 }
 
 // =========================================================================
-// LEMBAR CETAK RESEP (DIMUAT DI IFRAME TERSEMBUNYI AGAR TETAP DI TAB SAMA)
+// LEMBAR CETAK resep (DIMUAT DI IFRAME TERSEMBUNYI AGAR TETAP DI TAB SAMA)
 // =========================================================================
 if (isset($_GET['print_resep'])) {
     $id_print = (int) $_GET['print_resep'];
@@ -208,12 +208,12 @@ if (isset($_GET['print_resep'])) {
                 k.NO_RM, k.TANGGAL_KUNJUNGAN, k.KELUHAN, k.DIAGNOSIS, k.JENIS_PEMBAYARAN,
                 ps.NAMA_PASIEN, ps.NIK AS NIK_PASIEN,
                 d.NAMA_DOKTER, pl.NAMA_POLI, a.NOMOR_ANTRIAN
-         FROM RESEP r
-         JOIN KUNJUNGAN k ON r.ID_KUNJUNGAN = k.ID_KUNJUNGAN
-         JOIN PASIEN ps ON k.NO_RM = ps.NO_RM
-         JOIN DOKTER d ON k.ID_DOKTER = d.ID_DOKTER
-         JOIN POLI pl ON d.ID_POLI = pl.ID_POLI
-         LEFT JOIN ANTRIAN a ON k.ID_ANTRIAN = a.ID_ANTRIAN
+         FROM resep r
+         JOIN kunjungan k ON r.ID_KUNJUNGAN = k.ID_KUNJUNGAN
+         JOIN pasien ps ON k.NO_RM = ps.NO_RM
+         JOIN dokter d ON k.ID_DOKTER = d.ID_DOKTER
+         JOIN poli pl ON d.ID_POLI = pl.ID_POLI
+         LEFT JOIN antrian a ON k.ID_ANTRIAN = a.ID_ANTRIAN
          WHERE r.ID_RESEP = ? LIMIT 1'
     );
     mysqli_stmt_bind_param($stmt_p, 'i', $id_print);
@@ -223,15 +223,15 @@ if (isset($_GET['print_resep'])) {
 
     if (!$resep_cetak || $resep_cetak['STATUS_RESEP'] !== 'Selesai') {
         http_response_code(403);
-        exit('Resep belum berstatus Selesai atau tidak ditemukan.');
+        exit('resep belum berstatus Selesai atau tidak ditemukan.');
     }
 
     $stmt_d = mysqli_prepare(
         $conn,
         'SELECT rd.JUMLAH, rd.ATURAN_PAKAI, o.NAMA_OBAT, o.SATUAN, o.HARGA,
                 (rd.JUMLAH * o.HARGA) AS SUBTOTAL
-         FROM RESEP_DETAIL rd
-         JOIN OBAT o ON rd.ID_OBAT = o.ID_OBAT
+         FROM resep_detail rd
+         JOIN obat o ON rd.ID_OBAT = o.ID_OBAT
          WHERE rd.ID_RESEP = ?
          ORDER BY rd.ID_RESEP_DETAIL ASC'
     );
@@ -249,7 +249,7 @@ if (isset($_GET['print_resep'])) {
     <html lang="id">
     <head>
         <meta charset="UTF-8">
-        <title>Cetak Resep #R<?= $id_print ?> - Klinik Sehat Sentosa</title>
+        <title>Cetak resep #R<?= $id_print ?> - Klinik Sehat Sentosa</title>
         <script src="https://cdn.tailwindcss.com"></script>
         <style>
             @page { size: A4; margin: 14mm; }
@@ -269,7 +269,7 @@ if (isset($_GET['print_resep'])) {
                 </div>
                 <div class="text-right">
                     <span class="inline-block rounded-md border border-slate-800 px-2.5 py-1 font-mono text-sm font-bold text-slate-900">
-                        RESEP #R<?= $id_print ?>
+                        resep #R<?= $id_print ?>
                     </span>
                     <p class="mt-1 text-[11px] text-slate-500">Tanggal: <b><?= e($resep_cetak['TANGGAL_RESEP']) ?></b></p>
                     <?php if (!empty($resep_cetak['NOMOR_ANTRIAN'])): ?>
@@ -280,7 +280,7 @@ if (isset($_GET['print_resep'])) {
 
             <div class="my-5 grid grid-cols-2 gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-xs">
                 <div class="space-y-1">
-                    <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Data Pasien</p>
+                    <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Data pasien</p>
                     <p class="text-sm font-bold text-slate-900"><?= e($resep_cetak['NAMA_PASIEN']) ?></p>
                     <p class="text-slate-600">No. RM: <span class="font-mono font-semibold text-slate-800"><?= e($resep_cetak['NO_RM']) ?></span></p>
                     <p class="text-slate-600">NIK: <span class="font-mono"><?= e($resep_cetak['NIK_PASIEN'] ?: '-') ?></span></p>
@@ -294,22 +294,22 @@ if (isset($_GET['print_resep'])) {
                 <div class="space-y-1">
                     <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Pemeriksaan Klinis</p>
                     <p class="font-bold text-teal-800"><?= e($resep_cetak['NAMA_POLI']) ?></p>
-                    <p class="text-slate-700">Dokter: <b><?= e($resep_cetak['NAMA_DOKTER']) ?></b></p>
+                    <p class="text-slate-700">dokter: <b><?= e($resep_cetak['NAMA_DOKTER']) ?></b></p>
                     <p class="text-slate-700">Diagnosis: <b><?= e($resep_cetak['DIAGNOSIS'] ?: '-') ?></b></p>
-                    <p class="text-slate-600">Status Resep: <b class="text-emerald-700">SELESAI DISIAPKAN</b></p>
+                    <p class="text-slate-600">Status resep: <b class="text-emerald-700">SELESAI DISIAPKAN</b></p>
                 </div>
             </div>
 
             <div class="mb-2 flex items-center gap-2">
                 <span class="font-serif text-lg font-extrabold italic text-slate-800">R/</span>
-                <span class="text-xs font-bold uppercase tracking-wider text-slate-600">Rincian Obat &amp; Aturan Pakai</span>
+                <span class="text-xs font-bold uppercase tracking-wider text-slate-600">Rincian obat &amp; Aturan Pakai</span>
             </div>
 
             <table class="w-full border-collapse border border-slate-300 text-xs">
                 <thead>
                     <tr class="bg-slate-100 text-left text-[11px] uppercase text-slate-700">
                         <th class="border border-slate-300 px-3 py-2 text-center w-10">No</th>
-                        <th class="border border-slate-300 px-3 py-2">Nama Obat</th>
+                        <th class="border border-slate-300 px-3 py-2">Nama obat</th>
                         <th class="border border-slate-300 px-3 py-2 text-center">Jumlah</th>
                         <th class="border border-slate-300 px-3 py-2">Aturan Pakai</th>
                         <th class="border border-slate-300 px-3 py-2 text-right">Subtotal</th>
@@ -328,7 +328,7 @@ if (isset($_GET['print_resep'])) {
                 </tbody>
                 <tfoot>
                     <tr class="bg-slate-50 font-bold text-slate-900">
-                        <td colspan="4" class="border border-slate-300 px-3 py-2 text-right">Total Biaya Obat:</td>
+                        <td colspan="4" class="border border-slate-300 px-3 py-2 text-right">Total Biaya obat:</td>
                         <td class="border border-slate-300 px-3 py-2 text-right text-teal-800"><?= rupiah($total_cetak) ?></td>
                     </tr>
                 </tfoot>
@@ -340,7 +340,7 @@ if (isset($_GET['print_resep'])) {
 
             <div class="mt-8 grid grid-cols-2 gap-8 text-center text-xs">
                 <div>
-                    <p class="text-slate-600">Penerima / Pasien,</p>
+                    <p class="text-slate-600">Penerima / pasien,</p>
                     <div class="h-16"></div>
                     <p class="font-bold text-slate-800">( <?= e($resep_cetak['NAMA_PASIEN']) ?> )</p>
                 </div>
@@ -358,7 +358,7 @@ if (isset($_GET['print_resep'])) {
 }
 
 // =========================================================================
-// PROSES POST (AJAX STATUS OTOMATIS, VALIDASI PEMBAYARAN UMUM, CRUD RESEP)
+// PROSES POST (AJAX STATUS OTOMATIS, VALIDASI pembayaran UMUM, CRUD resep)
 // =========================================================================
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $act          = $_POST['action'] ?? '';
@@ -375,25 +375,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 echo json_encode([
                     'ok'          => false,
                     'unpaid_umum' => true,
-                    'message'     => "Pembayaran pasien Umum {$info['NAMA_PASIEN']} ({$info['NO_RM']}) belum lunas di sesi Pembayaran / Kasir.",
+                    'message'     => "pembayaran pasien Umum {$info['NAMA_PASIEN']} ({$info['NO_RM']}) belum lunas di sesi pembayaran / Kasir.",
                 ]);
                 exit;
             }
-            db_exec($conn, "UPDATE RESEP SET STATUS_RESEP = 'Diproses' WHERE ID_RESEP = ? AND STATUS_RESEP = 'Menunggu'", 'i', $id_resep);
+            db_exec($conn, "UPDATE resep SET STATUS_RESEP = 'Diproses' WHERE ID_RESEP = ? AND STATUS_RESEP = 'Menunggu'", 'i', $id_resep);
         }
         echo json_encode(['ok' => true, 'status' => 'Diproses']);
         exit;
     }
 
     try {
-        // 1. SIMPAN RESEP BARU + RINCIAN OBAT SEKALIGUS (TERKUNCI 1 RESEP / KUNJUNGAN)
+        // 1. SIMPAN resep BARU + RINCIAN obat SEKALIGUS (TERKUNCI 1 resep / kunjungan)
         if ($act === 'simpan_resep') {
             $id_kunjungan  = (int) ($_POST['id_kunjungan'] ?? 0);
             $tanggal_resep = trim($_POST['tanggal_resep'] ?? date('Y-m-d'));
             $langsung_sls  = ($_POST['langsung_selesai'] ?? '0') === '1';
 
             if ($id_kunjungan <= 0 || $tanggal_resep === '') {
-                throw new Exception('Kunjungan pasien dan tanggal resep wajib diisi.');
+                throw new Exception('kunjungan pasien dan tanggal resep wajib diisi.');
             }
 
             $obat_ids     = $_POST['id_obat'] ?? [];
@@ -431,8 +431,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             mysqli_begin_transaction($conn);
             $in_tx = true;
 
-            // Kunci baris KUNJUNGAN agar tidak terjadi race condition pembuatan resep ganda
-            $stmt_k = mysqli_prepare($conn, 'SELECT ID_KUNJUNGAN, JENIS_PEMBAYARAN, STATUS_KUNJUNGAN, DIAGNOSIS FROM KUNJUNGAN WHERE ID_KUNJUNGAN = ? FOR UPDATE');
+            // Kunci baris kunjungan agar tidak terjadi race condition pembuatan resep ganda
+            $stmt_k = mysqli_prepare($conn, 'SELECT ID_KUNJUNGAN, JENIS_PEMBAYARAN, STATUS_KUNJUNGAN, DIAGNOSIS FROM kunjungan WHERE ID_KUNJUNGAN = ? FOR UPDATE');
             mysqli_stmt_bind_param($stmt_k, 'i', $id_kunjungan);
             mysqli_stmt_execute($stmt_k);
             $kunj_valid = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt_k));
@@ -444,18 +444,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             // Pastikan dokter sudah menyelesaikan pemeriksaan & mengisi diagnosis
             if (strcasecmp(trim((string) ($kunj_valid['STATUS_KUNJUNGAN'] ?? '')), 'Selesai') !== 0 || trim((string) ($kunj_valid['DIAGNOSIS'] ?? '')) === '') {
-                throw new Exception('Pasien belum selesai diperiksa oleh dokter. Lengkapi diagnosis pada menu Kunjungan terlebih dahulu sebelum membuat resep.');
+                throw new Exception('pasien belum selesai diperiksa oleh dokter. Lengkapi diagnosis pada menu kunjungan terlebih dahulu sebelum membuat resep.');
             }
 
-            // PENGAMAN ANTI-RESEP GANDA: 1 Kunjungan hanya boleh memiliki 1 Header Resep
-            $cek_duplikat = mysqli_prepare($conn, 'SELECT ID_RESEP, STATUS_RESEP FROM RESEP WHERE ID_KUNJUNGAN = ? ORDER BY ID_RESEP DESC LIMIT 1 FOR UPDATE');
+            // PENGAMAN ANTI-resep GANDA: 1 kunjungan hanya boleh memiliki 1 Header resep
+            $cek_duplikat = mysqli_prepare($conn, 'SELECT ID_RESEP, STATUS_RESEP FROM resep WHERE ID_KUNJUNGAN = ? ORDER BY ID_RESEP DESC LIMIT 1 FOR UPDATE');
             mysqli_stmt_bind_param($cek_duplikat, 'i', $id_kunjungan);
             mysqli_stmt_execute($cek_duplikat);
             $resep_ada = mysqli_fetch_assoc(mysqli_stmt_get_result($cek_duplikat));
             mysqli_stmt_close($cek_duplikat);
 
             if ($resep_ada) {
-                throw new Exception("Kunjungan ini sudah memiliki Resep #R{$resep_ada['ID_RESEP']} ({$resep_ada['STATUS_RESEP']}). Gunakan menu Kunjungan untuk mengedit resep selama statusnya masih Menunggu.");
+                throw new Exception("kunjungan ini sudah memiliki resep #R{$resep_ada['ID_RESEP']} ({$resep_ada['STATUS_RESEP']}). Gunakan menu kunjungan untuk mengedit resep selama statusnya masih Menunggu.");
             }
 
             $map_bayar_awal = get_map_pembayaran_kunjungan($conn, [$id_kunjungan]);
@@ -463,7 +463,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             // Cegah pembuatan resep baru jika pasien Umum sudah melunasi pembayaran kunjungan
             if ($cek_bayar_awal['is_umum'] && $cek_bayar_awal['is_lunas']) {
-                throw new Exception('Pembayaran kunjungan pasien Umum ini sudah berstatus Lunas di Kasir sehingga tidak dapat dibuatkan resep baru.');
+                throw new Exception('pembayaran kunjungan pasien Umum ini sudah berstatus Lunas di Kasir sehingga tidak dapat dibuatkan resep baru.');
             }
 
             $ditahan_kasir = ($langsung_sls && $cek_bayar_awal['is_umum'] && !$cek_bayar_awal['is_lunas']);
@@ -474,32 +474,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             validasi_dan_kunci_stok_obat($conn, $items_bersih);
 
-            db_exec($conn, 'INSERT INTO RESEP (ID_KUNJUNGAN, TANGGAL_RESEP, STATUS_RESEP) VALUES (?, ?, ?)', 'iss', $id_kunjungan, $tanggal_resep, $status_resep);
+            db_exec($conn, 'INSERT INTO resep (ID_KUNJUNGAN, TANGGAL_RESEP, STATUS_RESEP) VALUES (?, ?, ?)', 'iss', $id_kunjungan, $tanggal_resep, $status_resep);
             $id_resep_baru = (int) mysqli_insert_id($conn);
 
-            $stmt_det = mysqli_prepare($conn, 'INSERT INTO RESEP_DETAIL (ID_RESEP, ID_OBAT, JUMLAH, ATURAN_PAKAI) VALUES (?, ?, ?, ?)');
+            $stmt_det = mysqli_prepare($conn, 'INSERT INTO resep_detail (ID_RESEP, ID_OBAT, JUMLAH, ATURAN_PAKAI) VALUES (?, ?, ?, ?)');
             foreach ($items_bersih as $item) {
                 mysqli_stmt_bind_param($stmt_det, 'iiis', $id_resep_baru, $item['id_obat'], $item['jumlah'], $item['aturan']);
                 mysqli_stmt_execute($stmt_det);
             }
             mysqli_stmt_close($stmt_det);
 
-            if (has_column($conn, 'KUNJUNGAN', 'ID_RESEP')) {
-                db_exec($conn, 'UPDATE KUNJUNGAN SET ID_RESEP = ? WHERE ID_KUNJUNGAN = ?', 'ii', $id_resep_baru, $id_kunjungan);
+            if (has_column($conn, 'kunjungan', 'ID_RESEP')) {
+                db_exec($conn, 'UPDATE kunjungan SET ID_RESEP = ? WHERE ID_KUNJUNGAN = ?', 'ii', $id_resep_baru, $id_kunjungan);
             }
 
             mysqli_commit($conn);
             $in_tx = false;
 
             $_SESSION['flash_success'] = match (true) {
-                $ditahan_kasir => "Resep #R{$id_resep_baru} disimpan dengan status Menunggu. Pasien Umum harus melunasi tagihan di sesi Pembayaran terlebih dahulu sebelum resep diselesaikan.",
-                $langsung_sls  => "Resep #R{$id_resep_baru} berhasil disimpan dengan status Selesai dan siap dicetak.",
-                default        => "Resep #R{$id_resep_baru} berhasil disimpan (status: Menunggu penyiapan obat).",
+                $ditahan_kasir => "resep #R{$id_resep_baru} disimpan dengan status Menunggu. pasien Umum harus melunasi tagihan di sesi pembayaran terlebih dahulu sebelum resep diselesaikan.",
+                $langsung_sls  => "resep #R{$id_resep_baru} berhasil disimpan dengan status Selesai dan siap dicetak.",
+                default        => "resep #R{$id_resep_baru} berhasil disimpan (status: Menunggu penyiapan obat).",
             };
             redirect('obat.php?tab=resep');
         }
 
-        // 2. SELESAIKAN RESEP (VALIDASI LUNAS PASIEN UMUM)
+        // 2. SELESAIKAN resep (VALIDASI LUNAS pasien UMUM)
         if ($act === 'selesaikan_resep') {
             $id_resep = (int) ($_POST['id_resep'] ?? 0);
             $info     = $id_resep > 0 ? get_info_resep_pembayaran($conn, $id_resep) : null;
@@ -507,15 +507,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new Exception('Data resep tidak ditemukan.');
             }
             if ($info['is_umum'] && !$info['is_lunas']) {
-                throw new Exception("Pembayaran pasien Umum {$info['NAMA_PASIEN']} ({$info['NO_RM']}) belum lunas di sesi Pembayaran / Kasir.");
+                throw new Exception("pembayaran pasien Umum {$info['NAMA_PASIEN']} ({$info['NO_RM']}) belum lunas di sesi pembayaran / Kasir.");
             }
 
-            db_exec($conn, "UPDATE RESEP SET STATUS_RESEP = 'Selesai' WHERE ID_RESEP = ?", 'i', $id_resep);
-            $_SESSION['flash_success'] = "Resep #R{$id_resep} telah ditandai Selesai. Tombol Print resep sudah tersedia di kolom Aksi.";
+            db_exec($conn, "UPDATE resep SET STATUS_RESEP = 'Selesai' WHERE ID_RESEP = ?", 'i', $id_resep);
+            $_SESSION['flash_success'] = "resep #R{$id_resep} telah ditandai Selesai. Tombol Print resep sudah tersedia di kolom Aksi.";
             redirect('obat.php?tab=resep');
         }
 
-        // 3. TAMBAH ITEM OBAT SUSULAN KE RESEP (DALAM 1 ID_RESEP YANG SAMA)
+        // 3. TAMBAH ITEM obat SUSULAN KE resep (DALAM 1 ID_RESEP YANG SAMA)
         if ($act === 'tambah_detail_resep') {
             $id_resep     = (int) ($_POST['id_resep'] ?? 0);
             $id_obat      = (int) ($_POST['id_obat'] ?? 0);
@@ -531,24 +531,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new Exception('Data resep tidak ditemukan.');
             }
             if ($info['STATUS_RESEP'] === 'Selesai') {
-                throw new Exception("Resep #R{$id_resep} sudah berstatus Selesai dan terkunci.");
+                throw new Exception("resep #R{$id_resep} sudah berstatus Selesai dan terkunci.");
             }
             if ($info['is_umum'] && !$info['is_lunas']) {
-                throw new Exception("Pembayaran pasien Umum {$info['NAMA_PASIEN']} ({$info['NO_RM']}) belum lunas di sesi Pembayaran / Kasir.");
+                throw new Exception("pembayaran pasien Umum {$info['NAMA_PASIEN']} ({$info['NO_RM']}) belum lunas di sesi pembayaran / Kasir.");
             }
 
             mysqli_begin_transaction($conn);
             $in_tx = true;
             validasi_dan_kunci_stok_obat($conn, [['id_obat' => $id_obat, 'jumlah' => $jumlah]]);
-            db_exec($conn, 'INSERT INTO RESEP_DETAIL (ID_RESEP, ID_OBAT, JUMLAH, ATURAN_PAKAI) VALUES (?, ?, ?, ?)', 'iiis', $id_resep, $id_obat, $jumlah, $aturan_pakai);
+            db_exec($conn, 'INSERT INTO resep_detail (ID_RESEP, ID_OBAT, JUMLAH, ATURAN_PAKAI) VALUES (?, ?, ?, ?)', 'iiis', $id_resep, $id_obat, $jumlah, $aturan_pakai);
             mysqli_commit($conn);
             $in_tx = false;
 
-            $_SESSION['flash_success'] = "Item obat berhasil ditambahkan ke Resep #R{$id_resep}.";
+            $_SESSION['flash_success'] = "Item obat berhasil ditambahkan ke resep #R{$id_resep}.";
             redirect("obat.php?tab=resep&open_resep={$id_resep}");
         }
 
-        // 4. HAPUS SATU ITEM DARI RESEP_DETAIL
+        // 4. HAPUS SATU ITEM DARI resep_detail
         if ($act === 'hapus_detail_resep') {
             $id_detail = (int) ($_POST['id_resep_detail'] ?? 0);
             $id_resep  = (int) ($_POST['id_resep'] ?? 0);
@@ -558,12 +558,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $info = get_info_resep_pembayaran($conn, $id_resep);
             if ($info && $info['STATUS_RESEP'] === 'Selesai') {
-                throw new Exception("Resep #R{$id_resep} sudah berstatus Selesai dan tidak dapat diubah.");
+                throw new Exception("resep #R{$id_resep} sudah berstatus Selesai dan tidak dapat diubah.");
             }
 
             mysqli_begin_transaction($conn);
             $in_tx = true;
-            db_exec($conn, 'DELETE FROM RESEP_DETAIL WHERE ID_RESEP_DETAIL = ? AND ID_RESEP = ?', 'ii', $id_detail, $id_resep);
+            db_exec($conn, 'DELETE FROM resep_detail WHERE ID_RESEP_DETAIL = ? AND ID_RESEP = ?', 'ii', $id_detail, $id_resep);
             mysqli_commit($conn);
             $in_tx = false;
 
@@ -571,7 +571,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect("obat.php?tab=resep&open_resep={$id_resep}");
         }
 
-        // 5. HAPUS RESEP BESERTA DETAILNYA
+        // 5. HAPUS resep BESERTA DETAILNYA
         if ($act === 'hapus_resep') {
             $id_resep = (int) ($_POST['id_resep'] ?? 0);
             if ($id_resep <= 0) {
@@ -580,19 +580,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             mysqli_begin_transaction($conn);
             $in_tx = true;
-            if (has_column($conn, 'KUNJUNGAN', 'ID_RESEP')) {
-                db_exec($conn, 'UPDATE KUNJUNGAN SET ID_RESEP = NULL WHERE ID_RESEP = ?', 'i', $id_resep);
+            if (has_column($conn, 'kunjungan', 'ID_RESEP')) {
+                db_exec($conn, 'UPDATE kunjungan SET ID_RESEP = NULL WHERE ID_RESEP = ?', 'i', $id_resep);
             }
-            db_exec($conn, 'DELETE FROM RESEP_DETAIL WHERE ID_RESEP = ?', 'i', $id_resep);
-            db_exec($conn, 'DELETE FROM RESEP WHERE ID_RESEP = ?', 'i', $id_resep);
+            db_exec($conn, 'DELETE FROM resep_detail WHERE ID_RESEP = ?', 'i', $id_resep);
+            db_exec($conn, 'DELETE FROM resep WHERE ID_RESEP = ?', 'i', $id_resep);
             mysqli_commit($conn);
             $in_tx = false;
 
-            $_SESSION['flash_success'] = "Resep #R{$id_resep} berhasil dihapus dan stok obat dikembalikan otomatis.";
+            $_SESSION['flash_success'] = "resep #R{$id_resep} berhasil dihapus dan stok obat dikembalikan otomatis.";
             redirect('obat.php?tab=resep');
         }
 
-        // 6. CRUD MASTER DATA OBAT (KHUSUS ADMINISTRATOR)
+        // 6. CRUD MASTER DATA obat (KHUSUS ADMINISTRATOR)
         if ($act === 'simpan_obat') {
             require_master_access($kelola_master, 'mengelola data master obat');
             $id_obat     = (int) ($_POST['id_obat'] ?? 0);
@@ -607,10 +607,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             if ($id_obat === 0) {
-                db_exec($conn, 'INSERT INTO OBAT (ID_GOLONGAN, NAMA_OBAT, SATUAN, STOK, HARGA) VALUES (?, ?, ?, ?, ?)', 'issid', $id_golongan, $nama_obat, $satuan, $stok, $harga);
+                db_exec($conn, 'INSERT INTO obat (ID_GOLONGAN, NAMA_OBAT, SATUAN, STOK, HARGA) VALUES (?, ?, ?, ?, ?)', 'issid', $id_golongan, $nama_obat, $satuan, $stok, $harga);
                 $_SESSION['flash_success'] = "Data obat {$nama_obat} berhasil ditambahkan.";
             } else {
-                db_exec($conn, 'UPDATE OBAT SET ID_GOLONGAN = ?, NAMA_OBAT = ?, SATUAN = ?, STOK = ?, HARGA = ? WHERE ID_OBAT = ?', 'issidi', $id_golongan, $nama_obat, $satuan, $stok, $harga, $id_obat);
+                db_exec($conn, 'UPDATE obat SET ID_GOLONGAN = ?, NAMA_OBAT = ?, SATUAN = ?, STOK = ?, HARGA = ? WHERE ID_OBAT = ?', 'issidi', $id_golongan, $nama_obat, $satuan, $stok, $harga, $id_obat);
                 $_SESSION['flash_success'] = "Data obat {$nama_obat} berhasil diperbarui.";
             }
             redirect('obat.php?tab=obat');
@@ -618,12 +618,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($act === 'hapus_obat') {
             require_master_access($kelola_master, 'menghapus data obat');
-            db_exec($conn, 'DELETE FROM OBAT WHERE ID_OBAT = ?', 'i', (int) ($_POST['id_obat'] ?? 0));
+            db_exec($conn, 'DELETE FROM obat WHERE ID_OBAT = ?', 'i', (int) ($_POST['id_obat'] ?? 0));
             $_SESSION['flash_success'] = 'Data obat berhasil dihapus.';
             redirect('obat.php?tab=obat');
         }
 
-        // 7. CRUD MASTER GOLONGAN OBAT (KHUSUS ADMINISTRATOR)
+        // 7. CRUD MASTER GOLONGAN obat (KHUSUS ADMINISTRATOR)
         if ($act === 'simpan_golongan') {
             require_master_access($kelola_master, 'mengelola golongan obat');
             $id_golongan   = (int) ($_POST['id_golongan'] ?? 0);
@@ -634,10 +634,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             if ($id_golongan === 0) {
-                db_exec($conn, 'INSERT INTO GOLONGAN_OBAT (NAMA_GOLONGAN) VALUES (?)', 's', $nama_golongan);
+                db_exec($conn, 'INSERT INTO golongan_obat (NAMA_GOLONGAN) VALUES (?)', 's', $nama_golongan);
                 $_SESSION['flash_success'] = "Golongan obat {$nama_golongan} berhasil ditambahkan.";
             } else {
-                db_exec($conn, 'UPDATE GOLONGAN_OBAT SET NAMA_GOLONGAN = ? WHERE ID_GOLONGAN = ?', 'si', $nama_golongan, $id_golongan);
+                db_exec($conn, 'UPDATE golongan_obat SET NAMA_GOLONGAN = ? WHERE ID_GOLONGAN = ?', 'si', $nama_golongan, $id_golongan);
                 $_SESSION['flash_success'] = "Golongan obat {$nama_golongan} berhasil diperbarui.";
             }
             redirect('obat.php?tab=golongan');
@@ -645,7 +645,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($act === 'hapus_golongan') {
             require_master_access($kelola_master, 'menghapus golongan obat');
-            db_exec($conn, 'DELETE FROM GOLONGAN_OBAT WHERE ID_GOLONGAN = ?', 'i', (int) ($_POST['id_golongan'] ?? 0));
+            db_exec($conn, 'DELETE FROM golongan_obat WHERE ID_GOLONGAN = ?', 'i', (int) ($_POST['id_golongan'] ?? 0));
             $_SESSION['flash_success'] = 'Golongan obat berhasil dihapus.';
             redirect('obat.php?tab=golongan');
         }
@@ -671,8 +671,8 @@ $auto_open_resep     = (int) ($_GET['open_resep'] ?? 0);
 $golongan_list = db_all(
     $conn,
     'SELECT g.ID_GOLONGAN, g.NAMA_GOLONGAN, COUNT(o.ID_OBAT) AS JUMLAH_JENIS_OBAT
-     FROM GOLONGAN_OBAT g
-     LEFT JOIN OBAT o ON g.ID_GOLONGAN = o.ID_GOLONGAN
+     FROM golongan_obat g
+     LEFT JOIN obat o ON g.ID_GOLONGAN = o.ID_GOLONGAN
      GROUP BY g.ID_GOLONGAN, g.NAMA_GOLONGAN
      ORDER BY g.NAMA_GOLONGAN ASC'
 );
@@ -680,8 +680,8 @@ $golongan_list = db_all(
 $obat_list = db_all(
     $conn,
     'SELECT o.*, g.NAMA_GOLONGAN
-     FROM OBAT o
-     JOIN GOLONGAN_OBAT g ON o.ID_GOLONGAN = g.ID_GOLONGAN
+     FROM obat o
+     JOIN golongan_obat g ON o.ID_GOLONGAN = g.ID_GOLONGAN
      ORDER BY o.NAMA_OBAT ASC'
 );
 
@@ -691,13 +691,13 @@ $kunjungan_cari_list = db_all(
             k.JENIS_PEMBAYARAN, k.STATUS_KUNJUNGAN,
             ps.NAMA_PASIEN, ps.NIK AS NIK_PASIEN,
             d.NAMA_DOKTER, pl.NAMA_POLI, a.NOMOR_ANTRIAN,
-            (SELECT r.ID_RESEP FROM RESEP r WHERE r.ID_KUNJUNGAN = k.ID_KUNJUNGAN ORDER BY r.ID_RESEP DESC LIMIT 1) AS EXISTING_RESEP_ID,
-            (SELECT r.STATUS_RESEP FROM RESEP r WHERE r.ID_KUNJUNGAN = k.ID_KUNJUNGAN ORDER BY r.ID_RESEP DESC LIMIT 1) AS EXISTING_RESEP_STATUS
-     FROM KUNJUNGAN k
-     JOIN PASIEN ps ON k.NO_RM = ps.NO_RM
-     JOIN DOKTER d ON k.ID_DOKTER = d.ID_DOKTER
-     JOIN POLI pl ON d.ID_POLI = pl.ID_POLI
-     LEFT JOIN ANTRIAN a ON k.ID_ANTRIAN = a.ID_ANTRIAN
+            (SELECT r.ID_RESEP FROM resep r WHERE r.ID_KUNJUNGAN = k.ID_KUNJUNGAN ORDER BY r.ID_RESEP DESC LIMIT 1) AS EXISTING_RESEP_ID,
+            (SELECT r.STATUS_RESEP FROM resep r WHERE r.ID_KUNJUNGAN = k.ID_KUNJUNGAN ORDER BY r.ID_RESEP DESC LIMIT 1) AS EXISTING_RESEP_STATUS
+     FROM kunjungan k
+     JOIN pasien ps ON k.NO_RM = ps.NO_RM
+     JOIN dokter d ON k.ID_DOKTER = d.ID_DOKTER
+     JOIN poli pl ON d.ID_POLI = pl.ID_POLI
+     LEFT JOIN antrian a ON k.ID_ANTRIAN = a.ID_ANTRIAN
      ORDER BY (k.TANGGAL_KUNJUNGAN = CURDATE()) DESC,
               (EXISTING_RESEP_ID IS NULL) DESC,
               FIELD(k.STATUS_KUNJUNGAN, "Selesai", "Dalam Proses", "Menunggu"),
@@ -714,14 +714,14 @@ $resep_list = db_all(
             COUNT(rd.ID_RESEP_DETAIL) AS JUMLAH_ITEM,
             COALESCE(SUM(rd.JUMLAH), 0) AS TOTAL_QTY,
             COALESCE(SUM(rd.JUMLAH * o.HARGA), 0) AS TOTAL_BIAYA_OBAT
-     FROM RESEP r
-     JOIN KUNJUNGAN k ON r.ID_KUNJUNGAN = k.ID_KUNJUNGAN
-     JOIN PASIEN ps ON k.NO_RM = ps.NO_RM
-     JOIN DOKTER d ON k.ID_DOKTER = d.ID_DOKTER
-     JOIN POLI pl ON d.ID_POLI = pl.ID_POLI
-     LEFT JOIN ANTRIAN a ON k.ID_ANTRIAN = a.ID_ANTRIAN
-     LEFT JOIN RESEP_DETAIL rd ON r.ID_RESEP = rd.ID_RESEP
-     LEFT JOIN OBAT o ON rd.ID_OBAT = o.ID_OBAT
+     FROM resep r
+     JOIN kunjungan k ON r.ID_KUNJUNGAN = k.ID_KUNJUNGAN
+     JOIN pasien ps ON k.NO_RM = ps.NO_RM
+     JOIN dokter d ON k.ID_DOKTER = d.ID_DOKTER
+     JOIN poli pl ON d.ID_POLI = pl.ID_POLI
+     LEFT JOIN antrian a ON k.ID_ANTRIAN = a.ID_ANTRIAN
+     LEFT JOIN resep_detail rd ON r.ID_RESEP = rd.ID_RESEP
+     LEFT JOIN obat o ON rd.ID_OBAT = o.ID_OBAT
      GROUP BY r.ID_RESEP, r.ID_KUNJUNGAN, r.TANGGAL_RESEP, r.STATUS_RESEP,
               k.NO_RM, k.TANGGAL_KUNJUNGAN, k.KELUHAN, k.DIAGNOSIS, k.JENIS_PEMBAYARAN,
               ps.NAMA_PASIEN, ps.NIK, d.NAMA_DOKTER, pl.NAMA_POLI, a.NOMOR_ANTRIAN
@@ -751,8 +751,8 @@ $detail_rows = db_all(
     'SELECT rd.ID_RESEP_DETAIL, rd.ID_RESEP, rd.ID_OBAT, rd.JUMLAH, rd.ATURAN_PAKAI,
             o.NAMA_OBAT, o.SATUAN, o.HARGA, o.STOK,
             (rd.JUMLAH * o.HARGA) AS SUBTOTAL
-     FROM RESEP_DETAIL rd
-     JOIN OBAT o ON rd.ID_OBAT = o.ID_OBAT
+     FROM resep_detail rd
+     JOIN obat o ON rd.ID_OBAT = o.ID_OBAT
      ORDER BY rd.ID_RESEP_DETAIL ASC'
 );
 $detail_by_resep = [];
@@ -771,23 +771,23 @@ require_once __DIR__ . '/../includes/sidebar.php';
     <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
             <p class="text-sm text-slate-500">Instalasi Farmasi &bull; <span class="font-medium text-teal-700"><?= e($label_role) ?></span></p>
-            <h1 class="text-2xl font-bold text-slate-900">Peresepan &amp; Pengelolaan Obat</h1>
+            <h1 class="text-2xl font-bold text-slate-900">Peresepan &amp; Pengelolaan obat</h1>
         </div>
 
         <div class="flex flex-wrap gap-2">
             <a href="kunjungan.php"
                 class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-                &larr; Daftar Poli &amp; Pemeriksaan
+                &larr; Daftar poli &amp; Pemeriksaan
             </a>
             <?php if ($active_tab === 'resep'): ?>
                 <button type="button" onclick="bukaModalBuatResep()"
                     class="rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-teal-800">
-                    + Buat Resep Baru
+                    + Buat resep Baru
                 </button>
             <?php elseif ($active_tab === 'obat' && $kelola_master): ?>
                 <button type="button" onclick="bukaModalObat()"
                     class="rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-teal-800">
-                    + Tambah Obat
+                    + Tambah obat
                 </button>
             <?php elseif ($active_tab === 'golongan' && $kelola_master): ?>
                 <button type="button" onclick="bukaModalGolongan()"
@@ -808,7 +808,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
     <!-- RINGKASAN STATUS -->
     <section class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <p class="text-xs font-medium uppercase tracking-wider text-slate-500">Resep Menunggu</p>
+            <p class="text-xs font-medium uppercase tracking-wider text-slate-500">resep Menunggu</p>
             <p id="stat_resep_menunggu" class="mt-2 text-2xl font-bold text-slate-800"><?= $stat_resep['Menunggu'] ?></p>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -816,12 +816,12 @@ require_once __DIR__ . '/../includes/sidebar.php';
             <p id="stat_resep_diproses" class="mt-2 text-2xl font-bold text-amber-600"><?= $stat_resep['Diproses'] ?></p>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <p class="text-xs font-medium uppercase tracking-wider text-emerald-700">Resep Selesai</p>
+            <p class="text-xs font-medium uppercase tracking-wider text-emerald-700">resep Selesai</p>
             <p id="stat_resep_selesai" class="mt-2 text-2xl font-bold text-emerald-700"><?= $stat_resep['Selesai'] ?></p>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
             <p class="text-xs font-medium uppercase tracking-wider <?= $stok_menipis_count > 0 ? 'text-rose-600' : 'text-teal-700' ?>">
-                Stok Obat Menipis (&le; 10)
+                Stok obat Menipis (&le; 10)
             </p>
             <p class="mt-2 text-2xl font-bold <?= $stok_menipis_count > 0 ? 'text-rose-600' : 'text-teal-700' ?>">
                 <?= $stok_menipis_count ?> <span class="text-xs font-normal text-slate-500">dari <?= count($obat_list) ?> item</span>
@@ -833,27 +833,27 @@ require_once __DIR__ . '/../includes/sidebar.php';
     <div class="mb-6 flex flex-wrap gap-2 border-b border-slate-200 pb-3">
         <a href="obat.php?tab=resep"
             class="rounded-lg px-4 py-2 text-sm font-semibold transition <?= $active_tab === 'resep' ? 'bg-teal-700 text-white shadow-sm' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50' ?>">
-            Resep Pasien (<?= count($resep_list) ?>)
+            resep pasien (<?= count($resep_list) ?>)
         </a>
         <a href="obat.php?tab=obat"
             class="rounded-lg px-4 py-2 text-sm font-semibold transition <?= $active_tab === 'obat' ? 'bg-teal-700 text-white shadow-sm' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50' ?>">
-            Data Obat &amp; Stok (<?= count($obat_list) ?>)
+            Data obat &amp; Stok (<?= count($obat_list) ?>)
         </a>
         <a href="obat.php?tab=golongan"
             class="rounded-lg px-4 py-2 text-sm font-semibold transition <?= $active_tab === 'golongan' ? 'bg-teal-700 text-white shadow-sm' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50' ?>">
-            Golongan Obat (<?= count($golongan_list) ?>)
+            Golongan obat (<?= count($golongan_list) ?>)
         </a>
     </div>
 
     <?php if ($active_tab === 'resep'): ?>
         <!-- =============================================================== -->
-        <!-- TAB 1: DAFTAR RESEP PASIEN                                      -->
+        <!-- TAB 1: DAFTAR resep pasien                                      -->
         <!-- =============================================================== -->
         <section class="rounded-xl border border-slate-200 bg-white shadow-sm">
             <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-6 py-4">
                 <div>
-                    <h2 class="text-lg font-semibold text-slate-800">Daftar Resep Pasien</h2>
-                    <p class="text-xs text-slate-500">Pasien <b>Umum</b> wajib melunasi pembayaran di kasir sebelum obat disiapkan; tombol <b>Print</b> muncul setelah resep <b>Selesai</b>.</p>
+                    <h2 class="text-lg font-semibold text-slate-800">Daftar resep pasien</h2>
+                    <p class="text-xs text-slate-500">pasien <b>Umum</b> wajib melunasi pembayaran di kasir sebelum obat disiapkan; tombol <b>Print</b> muncul setelah resep <b>Selesai</b>.</p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
                     <input type="text" id="cariTabelResep" onkeyup="filterTabelResep()" placeholder="Cari No. RM, pasien, poli, obat..."
@@ -873,10 +873,10 @@ require_once __DIR__ . '/../includes/sidebar.php';
                     <thead class="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-600">
                         <tr>
                             <th class="px-6 py-3">Kode &amp; Tanggal</th>
-                            <th class="px-6 py-3">Pasien &amp; Pembayaran</th>
-                            <th class="px-6 py-3">Poli, Dokter &amp; Diagnosis</th>
-                            <th class="px-6 py-3">Rincian Obat</th>
-                            <th class="px-6 py-3">Status Resep</th>
+                            <th class="px-6 py-3">pasien &amp; pembayaran</th>
+                            <th class="px-6 py-3">poli, dokter &amp; Diagnosis</th>
+                            <th class="px-6 py-3">Rincian obat</th>
+                            <th class="px-6 py-3">Status resep</th>
                             <th class="px-6 py-3 text-center">Aksi</th>
                         </tr>
                     </thead>
@@ -943,7 +943,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
                                             </button>
 
                                             <?php if ($r['STATUS_RESEP'] === 'Selesai'): ?>
-                                                <button type="button" onclick="cetakResepLangsung(<?= $id_r ?>)" title="Cetak Resep di Halaman Ini"
+                                                <button type="button" onclick="cetakResepLangsung(<?= $id_r ?>)" title="Cetak resep di Halaman Ini"
                                                     class="inline-flex items-center gap-1 rounded-lg border border-blue-300 bg-blue-50 px-2.5 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100">
                                                     <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
                                                     Print
@@ -952,7 +952,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
                                                 <form method="POST" class="inline" onsubmit="return cekBisaSelesaiResep(event, <?= $id_r ?>)">
                                                     <input type="hidden" name="action" value="selesaikan_resep">
                                                     <input type="hidden" name="id_resep" value="<?= $id_r ?>">
-                                                    <button type="submit" title="Tandai Resep Selesai &amp; Diserahkan"
+                                                    <button type="submit" title="Tandai resep Selesai &amp; Diserahkan"
                                                         class="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800">
                                                         Selesai
                                                     </button>
@@ -962,7 +962,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
                                             <form method="POST" class="inline" onsubmit="return confirm('Hapus resep #R<?= $id_r ?> ini? Stok obat akan dikembalikan otomatis.');">
                                                 <input type="hidden" name="action" value="hapus_resep">
                                                 <input type="hidden" name="id_resep" value="<?= $id_r ?>">
-                                                <button type="submit" title="Hapus Resep &amp; Kembalikan Stok"
+                                                <button type="submit" title="Hapus resep &amp; Kembalikan Stok"
                                                     class="rounded-lg border border-rose-200 bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100">
                                                     <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
                                                 </button>
@@ -979,12 +979,12 @@ require_once __DIR__ . '/../includes/sidebar.php';
 
     <?php elseif ($active_tab === 'obat'): ?>
         <!-- =============================================================== -->
-        <!-- TAB 2: DATA MASTER OBAT & STOK                                  -->
+        <!-- TAB 2: DATA MASTER obat & STOK                                  -->
         <!-- =============================================================== -->
         <section class="rounded-xl border border-slate-200 bg-white shadow-sm">
             <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-6 py-4">
                 <div>
-                    <h2 class="text-lg font-semibold text-slate-800">Daftar Obat &amp; Persediaan</h2>
+                    <h2 class="text-lg font-semibold text-slate-800">Daftar obat &amp; Persediaan</h2>
                     <p class="text-xs text-slate-500">Stok berkurang otomatis saat resep dibuat dan kembali otomatis jika resep dibatalkan.</p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
@@ -1005,7 +1005,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
                     <thead class="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-600">
                         <tr>
                             <th class="px-6 py-3">Kode</th>
-                            <th class="px-6 py-3">Nama Obat</th>
+                            <th class="px-6 py-3">Nama obat</th>
                             <th class="px-6 py-3">Golongan</th>
                             <th class="px-6 py-3">Satuan</th>
                             <th class="px-6 py-3">Stok Tersedia</th>
@@ -1066,19 +1066,19 @@ require_once __DIR__ . '/../includes/sidebar.php';
 
     <?php elseif ($active_tab === 'golongan'): ?>
         <!-- =============================================================== -->
-        <!-- TAB 3: DATA MASTER GOLONGAN OBAT                                -->
+        <!-- TAB 3: DATA MASTER GOLONGAN obat                                -->
         <!-- =============================================================== -->
         <section class="rounded-xl border border-slate-200 bg-white shadow-sm">
             <div class="border-b border-slate-200 px-6 py-4">
-                <h2 class="text-lg font-semibold text-slate-800">Daftar Golongan Obat</h2>
+                <h2 class="text-lg font-semibold text-slate-800">Daftar Golongan obat</h2>
             </div>
             <div class="overflow-x-auto">
                 <table class="w-full text-left text-sm">
                     <thead class="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-600">
                         <tr>
                             <th class="px-6 py-3 w-28">Kode</th>
-                            <th class="px-6 py-3">Nama Golongan Obat</th>
-                            <th class="px-6 py-3">Jumlah Jenis Obat</th>
+                            <th class="px-6 py-3">Nama Golongan obat</th>
+                            <th class="px-6 py-3">Jumlah Jenis obat</th>
                             <?php if ($kelola_master): ?>
                                 <th class="px-6 py-3 text-center w-44">Aksi</th>
                             <?php endif; ?>
@@ -1126,7 +1126,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
 <iframe id="frameCetakResep" class="hidden" aria-hidden="true"></iframe>
 
 <!-- ========================================================================= -->
-<!-- MODAL POP-UP: PERINGATAN PEMBAYARAN PASIEN UMUM BELUM LUNAS               -->
+<!-- MODAL POP-UP: PERINGATAN pembayaran pasien UMUM BELUM LUNAS               -->
 <!-- ========================================================================= -->
 <div id="modalBelumLunas" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/55 p-4">
     <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
@@ -1137,20 +1137,20 @@ require_once __DIR__ . '/../includes/sidebar.php';
                 </svg>
             </div>
             <div class="min-w-0 flex-1">
-                <h3 class="text-base font-bold text-slate-900">Pembayaran Pasien Belum Lunas</h3>
+                <h3 class="text-base font-bold text-slate-900">pembayaran pasien Belum Lunas</h3>
                 <p class="mt-1 text-xs leading-relaxed text-slate-600">
-                    Pasien terdaftar sebagai kategori <b>Pasien Umum</b> dan belum menyelesaikan pembayaran di sesi <b>Pembayaran / Kasir</b>. Instalasi Farmasi harus menunggu pembayaran dilunasi terlebih dahulu sebelum menyiapkan atau menyelesaikan resep ini.
+                    pasien terdaftar sebagai kategori <b>pasien Umum</b> dan belum menyelesaikan pembayaran di sesi <b>pembayaran / Kasir</b>. Instalasi Farmasi harus menunggu pembayaran dilunasi terlebih dahulu sebelum menyiapkan atau menyelesaikan resep ini.
                 </p>
             </div>
         </div>
 
         <div class="mt-4 rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 text-xs space-y-1.5">
             <div class="flex justify-between gap-2">
-                <span class="text-slate-500">Kode Resep</span>
+                <span class="text-slate-500">Kode resep</span>
                 <span id="bl_kode_resep" class="font-mono font-bold text-slate-900">#R-</span>
             </div>
             <div class="flex justify-between gap-2">
-                <span class="text-slate-500">Nama Pasien</span>
+                <span class="text-slate-500">Nama pasien</span>
                 <span id="bl_nama_pasien" class="font-semibold text-slate-900">-</span>
             </div>
             <div class="flex justify-between gap-2">
@@ -1172,20 +1172,20 @@ require_once __DIR__ . '/../includes/sidebar.php';
             </button>
             <a href="pembayaran.php"
                 class="inline-flex items-center gap-1 rounded-lg bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800">
-                Ke Sesi Pembayaran &rarr;
+                Ke Sesi pembayaran &rarr;
             </a>
         </div>
     </div>
 </div>
 
 <!-- ========================================================================= -->
-<!-- MODAL 1: BUAT RESEP BARU (PENCARIAN PASIEN + PENGAMAN ANTI-RESEP GANDA)   -->
+<!-- MODAL 1: BUAT resep BARU (PENCARIAN pasien + PENGAMAN ANTI-resep GANDA)   -->
 <!-- ========================================================================= -->
 <div id="modalBuatResep" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4">
     <div class="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
         <div class="mb-4 flex items-center justify-between border-b border-slate-200 pb-3">
             <div>
-                <h3 class="text-lg font-bold text-slate-900">Buat Resep Obat Pasien</h3>
+                <h3 class="text-lg font-bold text-slate-900">Buat resep obat pasien</h3>
                 <p class="text-xs text-teal-700">Cari kunjungan pasien yang sudah selesai diperiksa (1 kunjungan = 1 resep), lalu pilih obat &amp; aturan pakai.</p>
             </div>
             <button type="button" onclick="toggleModal('modalBuatResep', 0)" class="text-xl text-slate-400 hover:text-slate-600">&times;</button>
@@ -1199,7 +1199,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
             <div class="grid gap-3 sm:grid-cols-3">
                 <div class="sm:col-span-2">
                     <label for="r_cari_kunjungan" class="mb-1 block text-xs font-semibold text-slate-700">
-                        Cari Kunjungan Pasien (No. RM / NIK / Nama) <span class="text-rose-500">*</span>
+                        Cari kunjungan pasien (No. RM / NIK / Nama) <span class="text-rose-500">*</span>
                     </label>
                     <div class="flex gap-2">
                         <input type="text" id="r_cari_kunjungan" autocomplete="off"
@@ -1216,7 +1216,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
 
                 <div>
                     <label for="r_tanggal" class="mb-1 block text-xs font-semibold text-slate-700">
-                        Tanggal Resep <span class="text-rose-500">*</span>
+                        Tanggal resep <span class="text-rose-500">*</span>
                     </label>
                     <input type="date" name="tanggal_resep" id="r_tanggal" value="<?= date('Y-m-d') ?>" required
                         class="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-teal-600">
@@ -1226,7 +1226,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
             <div id="pesanCariKunjungan" class="hidden rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700"></div>
             <div id="hasilCariKunjungan" class="hidden max-h-48 overflow-y-auto divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white shadow-sm"></div>
 
-            <!-- KARTU KUNJUNGAN PASIEN TERPILIH -->
+            <!-- KARTU kunjungan pasien TERPILIH -->
             <div id="kartuKunjunganTerpilih" class="hidden rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs">
                 <div class="flex items-start justify-between gap-2">
                     <div class="space-y-1">
@@ -1237,30 +1237,30 @@ require_once __DIR__ . '/../includes/sidebar.php';
                         </div>
                         <p class="text-slate-600">
                             NIK: <span id="rk_nik" class="font-mono font-medium text-slate-800">-</span> &bull;
-                            Poli: <span id="rk_poli" class="font-semibold text-teal-800">-</span> &bull;
+                            poli: <span id="rk_poli" class="font-semibold text-teal-800">-</span> &bull;
                             Tanggal: <span id="rk_tanggal" class="font-medium text-slate-800">-</span> (<span id="rk_bayar">-</span>)
                         </p>
                         <p class="text-slate-700"><b>Keluhan:</b> <span id="rk_keluhan">-</span></p>
-                        <p class="text-slate-700"><b>Diagnosis Dokter:</b> <span id="rk_diagnosis" class="font-medium text-slate-900">-</span></p>
+                        <p class="text-slate-700"><b>Diagnosis dokter:</b> <span id="rk_diagnosis" class="font-medium text-slate-900">-</span></p>
                     </div>
                     <button type="button" onclick="resetPilihanKunjungan()"
                         class="shrink-0 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100">
-                        Ganti Pasien
+                        Ganti pasien
                     </button>
                 </div>
                 <div id="rk_warning_existing" class="mt-2.5 hidden rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-900"></div>
             </div>
 
-            <!-- DAFTAR OBAT YANG DIRESEPKAN -->
+            <!-- DAFTAR obat YANG DIRESEPKAN -->
             <div class="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5">
                 <div class="mb-2.5 flex items-center justify-between">
                     <div>
-                        <span class="text-xs font-bold uppercase tracking-wider text-slate-700">Rincian Obat yang Diresepkan</span>
+                        <span class="text-xs font-bold uppercase tracking-wider text-slate-700">Rincian obat yang Diresepkan</span>
                         <p class="text-[11px] text-slate-500">Ketik nama obat lalu pilih dari daftar; satuan obat muncul otomatis di sebelah jumlah.</p>
                     </div>
                     <button type="button" onclick="tambahBarisObat()"
                         class="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-900">
-                        + Tambah Baris Obat
+                        + Tambah Baris obat
                     </button>
                 </div>
 
@@ -1270,7 +1270,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
                 <div class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-2.5 text-xs">
                     <span class="text-slate-500">Status awal resep otomatis <b>Menunggu</b> (atau langsung <b>Selesai</b>).</span>
                     <div class="text-right">
-                        <span class="text-slate-600">Estimasi Total Biaya Obat: </span>
+                        <span class="text-slate-600">Estimasi Total Biaya obat: </span>
                         <span id="estimasiTotalObat" class="text-sm font-bold text-teal-700">Rp 0</span>
                     </div>
                 </div>
@@ -1283,7 +1283,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
                 </button>
                 <button type="submit" id="btnSimpanResepMenunggu" onclick="document.getElementById('r_langsung_selesai').value='0';"
                     class="rounded-lg border border-teal-700 bg-white px-4 py-2 text-xs font-semibold text-teal-700 hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-50">
-                    Simpan Resep (Menunggu)
+                    Simpan resep (Menunggu)
                 </button>
                 <button type="submit" id="btnSimpanResepSelesai" onclick="document.getElementById('r_langsung_selesai').value='1';"
                     class="rounded-lg bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50">
@@ -1295,14 +1295,14 @@ require_once __DIR__ . '/../includes/sidebar.php';
 </div>
 
 <!-- ========================================================================= -->
-<!-- MODAL 2: DETAIL & PENYIAPAN RESEP (STATUS OTOMATIS: DIPROSES -> SELESAI)  -->
+<!-- MODAL 2: DETAIL & PENYIAPAN resep (STATUS OTOMATIS: DIPROSES -> SELESAI)  -->
 <!-- ========================================================================= -->
 <div id="modalDetailResep" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4">
     <div class="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
         <div class="mb-4 flex items-center justify-between border-b border-slate-200 pb-3">
             <div>
                 <div class="flex items-center gap-2">
-                    <h3 id="det_judul" class="text-lg font-bold text-slate-900">Rincian Resep</h3>
+                    <h3 id="det_judul" class="text-lg font-bold text-slate-900">Rincian resep</h3>
                     <span id="det_badge_status" class="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700">
                         Diproses
                     </span>
@@ -1324,7 +1324,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
             <table class="w-full text-left text-xs">
                 <thead class="border-b border-slate-200 bg-slate-100 uppercase text-slate-600">
                     <tr>
-                        <th class="px-3.5 py-2.5">Nama Obat</th>
+                        <th class="px-3.5 py-2.5">Nama obat</th>
                         <th class="px-3.5 py-2.5 text-center">Jumlah</th>
                         <th class="px-3.5 py-2.5">Aturan Pakai</th>
                         <th class="px-3.5 py-2.5 text-right">Subtotal</th>
@@ -1334,7 +1334,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
                 <tbody id="det_tbody" class="divide-y divide-slate-200"></tbody>
                 <tfoot class="border-t border-slate-200 bg-slate-50 font-bold text-slate-900">
                     <tr>
-                        <td colspan="3" class="px-3.5 py-2.5 text-right">Total Biaya Obat:</td>
+                        <td colspan="3" class="px-3.5 py-2.5 text-right">Total Biaya obat:</td>
                         <td id="det_total_biaya" class="px-3.5 py-2.5 text-right text-teal-700">Rp 0</td>
                         <td id="det_foot_aksi"></td>
                     </tr>
@@ -1342,11 +1342,11 @@ require_once __DIR__ . '/../includes/sidebar.php';
             </table>
         </div>
 
-        <!-- FORM TAMBAH ITEM OBAT SUSULAN (DIISI OLEH KOMPONEN PICKER TUNGGAL JS) -->
+        <!-- FORM TAMBAH ITEM obat SUSULAN (DIISI OLEH KOMPONEN PICKER TUNGGAL JS) -->
         <form method="POST" id="formTambahItemSusulan" onsubmit="return validasiFormSusulan(event)" class="mt-4 hidden rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs">
             <input type="hidden" name="action" value="tambah_detail_resep">
             <input type="hidden" name="id_resep" id="susulan_id_resep" value="0">
-            <p class="mb-2 font-bold text-slate-700">+ Tambah Obat ke Resep Ini</p>
+            <p class="mb-2 font-bold text-slate-700">+ Tambah obat ke resep Ini</p>
             <div id="pesanValidasiSusulan" class="mb-2 hidden rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] text-rose-700"></div>
             <div id="slotPickerObatSusulan"></div>
         </form>
@@ -1359,14 +1359,14 @@ require_once __DIR__ . '/../includes/sidebar.php';
             <button type="button" id="btnPrintDariModal" onclick="cetakResepDariModal()"
                 class="hidden inline-flex items-center gap-1.5 rounded-lg border border-blue-300 bg-blue-50 px-4 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100">
                 <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
-                Print Resep
+                Print resep
             </button>
             <form method="POST" id="formSelesaikanDariModal" class="inline" onsubmit="return cekBisaSelesaiDariModal(event)">
                 <input type="hidden" name="action" value="selesaikan_resep">
                 <input type="hidden" name="id_resep" id="modal_selesai_id_resep" value="0">
                 <button type="submit"
                     class="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800">
-                    Selesai &amp; Serahkan Obat &rarr;
+                    Selesai &amp; Serahkan obat &rarr;
                 </button>
             </form>
         </div>
@@ -1375,12 +1375,12 @@ require_once __DIR__ . '/../includes/sidebar.php';
 
 <?php if ($kelola_master): ?>
 <!-- ========================================================================= -->
-<!-- MODAL 3: FORM TAMBAH / EDIT MASTER OBAT (ADMINISTRATOR)                   -->
+<!-- MODAL 3: FORM TAMBAH / EDIT MASTER obat (ADMINISTRATOR)                   -->
 <!-- ========================================================================= -->
 <div id="modalObat" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4">
     <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
         <div class="mb-4 flex items-center justify-between border-b border-slate-200 pb-3">
-            <h3 id="titleModalObat" class="text-lg font-bold text-slate-900">Tambah Data Obat</h3>
+            <h3 id="titleModalObat" class="text-lg font-bold text-slate-900">Tambah Data obat</h3>
             <button type="button" onclick="toggleModal('modalObat', 0)" class="text-xl text-slate-400 hover:text-slate-600">&times;</button>
         </div>
         <form method="POST" class="space-y-3 text-sm">
@@ -1389,7 +1389,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
             <input type="hidden" name="id_obat" id="o_id" value="0">
 
             <div>
-                <label class="mb-1 block text-xs font-semibold text-slate-700">Golongan Obat <span class="text-rose-500">*</span></label>
+                <label class="mb-1 block text-xs font-semibold text-slate-700">Golongan obat <span class="text-rose-500">*</span></label>
                 <select name="id_golongan" id="o_golongan" required class="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-teal-600">
                     <option value="">-- Pilih Golongan --</option>
                     <?php foreach ($golongan_list as $g): ?>
@@ -1398,7 +1398,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
                 </select>
             </div>
             <div>
-                <label class="mb-1 block text-xs font-semibold text-slate-700">Nama Obat <span class="text-rose-500">*</span></label>
+                <label class="mb-1 block text-xs font-semibold text-slate-700">Nama obat <span class="text-rose-500">*</span></label>
                 <input type="text" name="nama_obat" id="o_nama" required placeholder="Contoh: Paracetamol 500 mg"
                     class="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-teal-600">
             </div>
@@ -1424,19 +1424,19 @@ require_once __DIR__ . '/../includes/sidebar.php';
             </div>
             <div class="flex justify-end gap-2 pt-3">
                 <button type="button" onclick="toggleModal('modalObat', 0)" class="rounded-lg border border-slate-300 px-4 py-2 font-medium text-slate-700 hover:bg-slate-50">Batal</button>
-                <button type="submit" class="rounded-lg bg-teal-700 px-4 py-2 font-semibold text-white hover:bg-teal-800">Simpan Obat</button>
+                <button type="submit" class="rounded-lg bg-teal-700 px-4 py-2 font-semibold text-white hover:bg-teal-800">Simpan obat</button>
             </div>
         </form>
     </div>
 </div>
 
 <!-- ========================================================================= -->
-<!-- MODAL 4: FORM TAMBAH / EDIT GOLONGAN OBAT (ADMINISTRATOR)                 -->
+<!-- MODAL 4: FORM TAMBAH / EDIT GOLONGAN obat (ADMINISTRATOR)                 -->
 <!-- ========================================================================= -->
 <div id="modalGolongan" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4">
     <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
         <div class="mb-4 flex items-center justify-between border-b border-slate-200 pb-3">
-            <h3 id="titleModalGolongan" class="text-lg font-bold text-slate-900">Tambah Golongan Obat</h3>
+            <h3 id="titleModalGolongan" class="text-lg font-bold text-slate-900">Tambah Golongan obat</h3>
             <button type="button" onclick="toggleModal('modalGolongan', 0)" class="text-xl text-slate-400 hover:text-slate-600">&times;</button>
         </div>
         <form method="POST" class="space-y-3 text-sm">
@@ -1445,7 +1445,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
             <input type="hidden" name="id_golongan" id="g_id" value="0">
 
             <div>
-                <label class="mb-1 block text-xs font-semibold text-slate-700">Nama Golongan Obat <span class="text-rose-500">*</span></label>
+                <label class="mb-1 block text-xs font-semibold text-slate-700">Nama Golongan obat <span class="text-rose-500">*</span></label>
                 <input type="text" name="nama_golongan" id="g_nama" required placeholder="Contoh: Analgesik / Antibiotik"
                     class="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-teal-600">
             </div>
@@ -1483,7 +1483,7 @@ const escapeHtml = (str) => String(str ?? '')
 const formatRupiah = (num) => 'Rp ' + Number(num || 0).toLocaleString('id-ID');
 
 // =========================================================================
-// CETAK RESEP LANGSUNG DI TAB YANG SAMA (VIA HIDDEN IFRAME)
+// CETAK resep LANGSUNG DI TAB YANG SAMA (VIA HIDDEN IFRAME)
 // =========================================================================
 function cetakResepLangsung(idResep) {
     const frame = document.getElementById('frameCetakResep');
@@ -1506,7 +1506,7 @@ function cetakResepDariModal() {
 }
 
 // =========================================================================
-// VALIDASI & POP-UP PEMBAYARAN PASIEN UMUM BELUM LUNAS
+// VALIDASI & POP-UP pembayaran pasien UMUM BELUM LUNAS
 // =========================================================================
 const isUmumBelumLunas = (r) => Boolean(r && r.IS_UMUM && !r.IS_LUNAS);
 
@@ -1530,7 +1530,7 @@ function cekBisaSelesaiResep(e, idResep) {
 const cekBisaSelesaiDariModal = (e) => cekBisaSelesaiResep(e, Number(document.getElementById('modal_selesai_id_resep')?.value || 0));
 
 // =========================================================================
-// PENCARIAN KUNJUNGAN PASIEN (NO. RM / NIK / NAMA) + PENGAMAN ANTI-GANDA
+// PENCARIAN kunjungan pasien (NO. RM / NIK / NAMA) + PENGAMAN ANTI-GANDA
 // =========================================================================
 function setTombolSimpanResepAktif(aktif) {
     const b1 = document.getElementById('btnSimpanResepMenunggu');
@@ -1573,7 +1573,7 @@ function cariKunjunganResep() {
     );
 
     if (matches.length === 0) {
-        pesanEl.innerHTML = `Data kunjungan untuk <b>"${escapeHtml(kata)}"</b> tidak ditemukan. Pastikan pasien sudah didaftarkan di <a href="kunjungan.php" class="font-bold underline">Pendaftaran Poli</a>.`;
+        pesanEl.innerHTML = `Data kunjungan untuk <b>"${escapeHtml(kata)}"</b> tidak ditemukan. Pastikan pasien sudah didaftarkan di <a href="kunjungan.php" class="font-bold underline">Pendaftaran poli</a>.`;
         pesanEl.classList.remove('hidden');
         return;
     }
@@ -1628,7 +1628,7 @@ function pilihKunjunganResep(k) {
 
     document.getElementById('rk_nama').textContent      = k.NAMA_PASIEN;
     document.getElementById('rk_rm').textContent        = k.NO_RM;
-    document.getElementById('rk_id_badge').textContent  = `Kunjungan #${k.ID_KUNJUNGAN}${k.NOMOR_ANTRIAN ? ' • Antrean ' + k.NOMOR_ANTRIAN : ''}`;
+    document.getElementById('rk_id_badge').textContent  = `kunjungan #${k.ID_KUNJUNGAN}${k.NOMOR_ANTRIAN ? ' • Antrean ' + k.NOMOR_ANTRIAN : ''}`;
     document.getElementById('rk_nik').textContent       = k.NIK_PASIEN || '-';
     document.getElementById('rk_poli').textContent      = `${k.NAMA_POLI} (${k.NAMA_DOKTER})`;
     document.getElementById('rk_tanggal').textContent   = k.TANGGAL_KUNJUNGAN;
@@ -1644,14 +1644,14 @@ function pilihKunjunganResep(k) {
         const idExisting = Number(k.EXISTING_RESEP_ID);
         warnEl.innerHTML = `
             <div class="flex flex-wrap items-center justify-between gap-2">
-                <span>Kunjungan ini sudah memiliki Resep <b>#R${idExisting}</b> (${escapeHtml(k.EXISTING_RESEP_STATUS)}). Sistem hanya mengizinkan <b>1 resep per kunjungan</b>.</span>
+                <span>kunjungan ini sudah memiliki resep <b>#R${idExisting}</b> (${escapeHtml(k.EXISTING_RESEP_STATUS)}). Sistem hanya mengizinkan <b>1 resep per kunjungan</b>.</span>
                 <div class="flex items-center gap-1.5">
                     <button type="button" onclick="bukaResepExistingDariModalBuat(${idExisting})"
                         class="rounded-md bg-amber-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-amber-800">
-                        Buka Resep #R${idExisting}
+                        Buka resep #R${idExisting}
                     </button>
                     <a href="kunjungan.php" class="rounded-md border border-amber-400 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-900 hover:bg-amber-100">
-                        Ke Menu Kunjungan
+                        Ke Menu kunjungan
                     </a>
                 </div>
             </div>
@@ -1661,9 +1661,9 @@ function pilihKunjunganResep(k) {
     } else if (belumPeriksa) {
         warnEl.innerHTML = `
             <div class="flex flex-wrap items-center justify-between gap-2">
-                <span>Pasien ini belum selesai diperiksa oleh dokter (diagnosis belum diisi). Selesaikan pemeriksaan di menu <b>Kunjungan</b> terlebih dahulu.</span>
+                <span>pasien ini belum selesai diperiksa oleh dokter (diagnosis belum diisi). Selesaikan pemeriksaan di menu <b>kunjungan</b> terlebih dahulu.</span>
                 <a href="kunjungan.php" class="rounded-md bg-rose-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-rose-800">
-                    Ke Menu Kunjungan &rarr;
+                    Ke Menu kunjungan &rarr;
                 </a>
             </div>
         `;
@@ -1689,7 +1689,7 @@ function resetPilihanKunjungan() {
 }
 
 // =========================================================================
-// KOMPONEN PENCARIAN NAMA OBAT & SATUAN OTOMATIS (TUNGGAL UNTUK SEMUA FORM)
+// KOMPONEN PENCARIAN NAMA obat & SATUAN OTOMATIS (TUNGGAL UNTUK SEMUA FORM)
 // =========================================================================
 const ADDON_DEFAULT_CLS = 'addon-satuan-obat flex shrink-0 items-center border-l border-slate-200 bg-slate-100 px-2.5 text-[11px] font-semibold text-slate-600';
 const ADDON_ACTIVE_CLS  = 'addon-satuan-obat flex shrink-0 items-center border-l border-teal-200 bg-teal-50 px-2.5 text-[11px] font-bold text-teal-800';
@@ -1760,7 +1760,7 @@ function renderDropdownObat(wrapEl, keyword = '') {
     });
 
     if (filtered.length === 0) {
-        hasilEl.innerHTML = `<div class="px-3 py-2.5 text-xs text-slate-500">Obat <b>"${escapeHtml(keyword)}"</b> tidak ditemukan.</div>`;
+        hasilEl.innerHTML = `<div class="px-3 py-2.5 text-xs text-slate-500">obat <b>"${escapeHtml(keyword)}"</b> tidak ditemukan.</div>`;
     } else {
         hasilEl.innerHTML = filtered.slice(0, 20).map(o => {
             const stok    = Number(o.STOK || 0);
@@ -1939,7 +1939,7 @@ function validasiFormResep(e) {
     if (!document.getElementById('r_id_kunjungan').value) {
         e.preventDefault();
         const pesanEl = document.getElementById('pesanCariKunjungan');
-        pesanEl.textContent = 'Kunjungan pasien belum dipilih. Cari No. RM, NIK, atau Nama pasien lalu tekan Enter.';
+        pesanEl.textContent = 'kunjungan pasien belum dipilih. Cari No. RM, NIK, atau Nama pasien lalu tekan Enter.';
         pesanEl.classList.remove('hidden');
         document.getElementById('r_cari_kunjungan').focus();
         return false;
@@ -1995,7 +1995,7 @@ function bukaModalBuatResep(idKunjunganPreselect = 0) {
 }
 
 // =========================================================================
-// DETAIL & PENYIAPAN RESEP (CEK LUNAS UMUM + OTOMATIS: MENUNGGU -> DIPROSES)
+// DETAIL & PENYIAPAN resep (CEK LUNAS UMUM + OTOMATIS: MENUNGGU -> DIPROSES)
 // =========================================================================
 function perbaruiStatistikResep() {
     const countBy = (st) => dataResep.filter(x => x.STATUS_RESEP === st).length;
@@ -2039,8 +2039,8 @@ function bukaDetailResep(idResep) {
         ? 'rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700'
         : 'rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700';
 
-    document.getElementById('det_judul').textContent     = `Rincian Resep #R${idResep}`;
-    document.getElementById('det_sub').textContent       = `Tanggal Resep: ${r.TANGGAL_RESEP} • Jenis Pasien: ${r.JENIS_PEMBAYARAN} (${r.STATUS_BAYAR_LABEL})`;
+    document.getElementById('det_judul').textContent     = `Rincian resep #R${idResep}`;
+    document.getElementById('det_sub').textContent       = `Tanggal resep: ${r.TANGGAL_RESEP} • Jenis pasien: ${r.JENIS_PEMBAYARAN} (${r.STATUS_BAYAR_LABEL})`;
     document.getElementById('det_pasien').textContent    = `${r.NO_RM} - ${r.NAMA_PASIEN}`;
     document.getElementById('det_poli').textContent      = `${r.NAMA_POLI} • ${r.NAMA_DOKTER}`;
     document.getElementById('det_diagnosis').textContent = r.DIAGNOSIS || '-';
@@ -2110,7 +2110,7 @@ function filterTabelObat() {
 }
 
 function bukaModalObat(o = null) {
-    document.getElementById('titleModalObat').textContent = o ? 'Edit Data Obat' : 'Tambah Data Obat';
+    document.getElementById('titleModalObat').textContent = o ? 'Edit Data obat' : 'Tambah Data obat';
     document.getElementById('o_id').value       = o ? o.ID_OBAT : 0;
     document.getElementById('o_golongan').value = o ? o.ID_GOLONGAN : '';
     document.getElementById('o_nama').value     = o ? o.NAMA_OBAT : '';
@@ -2121,7 +2121,7 @@ function bukaModalObat(o = null) {
 }
 
 function bukaModalGolongan(g = null) {
-    document.getElementById('titleModalGolongan').textContent = g ? 'Edit Golongan Obat' : 'Tambah Golongan Obat';
+    document.getElementById('titleModalGolongan').textContent = g ? 'Edit Golongan obat' : 'Tambah Golongan obat';
     document.getElementById('g_id').value   = g ? g.ID_GOLONGAN : 0;
     document.getElementById('g_nama').value = g ? g.NAMA_GOLONGAN : '';
     toggleModal('modalGolongan', 1);
