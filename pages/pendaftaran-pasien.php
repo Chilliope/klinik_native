@@ -55,8 +55,8 @@ $resultPoli = mysqli_query($conn, 'SELECT ID_POLI, NAMA_POLI FROM poli ORDER BY 
 while ($rowPoli = mysqli_fetch_assoc($resultPoli)) $daftarPoli[] = $rowPoli;
 
 /* =========================================================
-   PROSES PENDAFTARAN PASIEN (BARU / LAMA) DAN PEMBUATAN ANTREAN
-   Pasien baru/lama + poli -> langsung masuk tabel antrian.
+   PROSES PENDAFTARAN pasien (BARU / LAMA) DAN PEMBUATAN ANTREAN
+   pasien baru/lama + poli -> langsung masuk tabel antrian.
 ========================================================= */
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $lockDidapat = false;
@@ -79,14 +79,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         mysqli_stmt_execute($stmt);
         $poliDipilih = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
         mysqli_stmt_close($stmt);
-        if (!$poliDipilih) throw new Exception('Poli tujuan tidak ditemukan.');
+        if (!$poliDipilih) throw new Exception('poli tujuan tidak ditemukan.');
 
         mysqli_begin_transaction($conn);
         $transaksiAktif = true;
 
         if ($jenisPasien === 'lama') {
             // =====================================================
-            // ALUR PASIEN LAMA: CUKUP CARI NO. RM / NIK / NAMA LENGKAP
+            // ALUR pasien LAMA: CUKUP CARI NO. RM / NIK / NAMA LENGKAP
             // =====================================================
             $noRMLama = trim((string) ($_POST['no_rm_lama'] ?? ''));
             $kataCariLama = trim((string) ($_POST['cari_pasien_lama'] ?? ''));
@@ -108,14 +108,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             if (!$pasien) {
-                throw new Exception('Data pasien lama tidak ditemukan. Pastikan pasien sudah terdaftar atau gunakan pilihan Pasien Baru.');
+                throw new Exception('Data pasien lama tidak ditemukan. Pastikan pasien sudah terdaftar atau gunakan pilihan pasien Baru.');
             }
 
             $noRM = $pasien['NO_RM'];
 
         } else {
             // =====================================================
-            // ALUR PASIEN BARU: SIMPAN IDENTITAS BARU + TERBITKAN NO. RM
+            // ALUR pasien BARU: SIMPAN IDENTITAS BARU + TERBITKAN NO. RM
             // =====================================================
             $nik = trim($_POST['nik'] ?? '');
             $nama = trim($_POST['nama_pasien'] ?? '');
@@ -148,7 +148,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             mysqli_stmt_execute($stmt);
             $pasienNIK = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
             mysqli_stmt_close($stmt);
-            if ($pasienNIK) throw new Exception('NIK sudah terdaftar dengan No. RM ' . $pasienNIK['NO_RM'] . '. Silakan gunakan pilihan Pasien Lama untuk mengambil antrean.');
+            if ($pasienNIK) throw new Exception('NIK sudah terdaftar dengan No. RM ' . $pasienNIK['NO_RM'] . '. Silakan gunakan pilihan pasien Lama untuk mengambil antrean.');
 
             if ($bpjs !== '') {
                 $stmt = mysqli_prepare($conn, 'SELECT NO_RM FROM pasien WHERE NO_BPJS = ? LIMIT 1');
@@ -170,7 +170,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         // =========================================================
-        // PEMBUATAN NOMOR ANTREAN OTOMATIS (BERLAKU UNTUK PASIEN BARU & LAMA)
+        // PEMBUATAN NOMOR ANTREAN OTOMATIS (BERLAKU UNTUK pasien BARU & LAMA)
         // =========================================================
         $tanggalAntrian = date('Y-m-d');
         $lockNama = 'antrian_' . $idPoli . '_' . $tanggalAntrian;
@@ -189,10 +189,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $antreanAda = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
         mysqli_stmt_close($stmt);
         if ($antreanAda) {
-            throw new Exception('Pasien dengan No. RM ' . $noRM . ' sudah memiliki nomor antrean ' . $antreanAda['NOMOR_ANTRIAN'] . ' (' . $antreanAda['STATUS_ANTRIAN'] . ') di poli tersebut hari ini.');
+            throw new Exception('pasien dengan No. RM ' . $noRM . ' sudah memiliki nomor antrean ' . $antreanAda['NOMOR_ANTRIAN'] . ' (' . $antreanAda['STATUS_ANTRIAN'] . ') di poli tersebut hari ini.');
         }
 
-        // Prefix antrean: A untuk Poli Umum, B untuk Poli Gigi, C untuk Poli Anak.
+        // Prefix antrean: A untuk poli Umum, B untuk poli Gigi, C untuk poli Anak.
         $prefix = [1 => 'A', 2 => 'B', 3 => 'C'];
         if (isset($prefix[$idPoli])) {
             $kode = $prefix[$idPoli];
@@ -270,7 +270,7 @@ unset($_SESSION['old_pendaftaran']);
 
 $jenisAktif = ($old['jenis_pasien'] ?? 'baru') === 'lama' ? 'lama' : 'baru';
 
-/* Ambil daftar pasien terdaftar untuk pencarian cepat Pasien Lama */
+/* Ambil daftar pasien terdaftar untuk pencarian cepat pasien Lama */
 $daftarPasienLama = [];
 $resultPasien = mysqli_query($conn, "
     SELECT NO_RM, NIK, NAMA_PASIEN, JENIS_KELAMIN, TANGGAL_LAHIR, GOLONGAN_DARAH, ALAMAT, NO_BPJS
@@ -284,7 +284,7 @@ if ($resultPasien) {
 }
 $totalPasien = count($daftarPasienLama);
 
-$page_title = 'Pendaftaran Pasien';
+$page_title = 'Pendaftaran pasien';
 require_once __DIR__ . '/../includes/header.php';
 require_once __DIR__ . '/../includes/sidebar.php';
 ?>
@@ -405,7 +405,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
                     <span class="h-2 w-2 rounded-full bg-blue-600"></span>
                     MANAJEMEN KLINIK
                 </div>
-                <h1 class="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">Pendaftaran Pasien</h1>
+                <h1 class="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">Pendaftaran pasien</h1>
                 <p class="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
                     Daftarkan pasien baru atau pilih pasien lama terdaftar, tentukan poli tujuan, lalu dapatkan nomor antrean otomatis.
                 </p>
@@ -440,22 +440,22 @@ require_once __DIR__ . '/../includes/sidebar.php';
                         <p class="text-xs font-extrabold uppercase tracking-[.2em] text-blue-600">Nomor Antrean</p>
                         <p class="my-2 text-5xl font-black tracking-widest text-blue-800 sm:text-6xl"><?= e($bukti['nomor_antrian']); ?></p>
                         <span class="rounded-full bg-white px-4 py-1.5 text-xs font-bold text-blue-700">
-                            <?= $isBuktiLama ? 'Pasien Lama' : 'Pasien Baru'; ?> · No. RM <?= e($bukti['no_rm']); ?>
+                            <?= $isBuktiLama ? 'pasien Lama' : 'pasien Baru'; ?> · No. RM <?= e($bukti['no_rm']); ?>
                         </span>
                     </div>
                     <div class="mt-7">
-                        <h3 class="mb-3 text-xs font-extrabold uppercase tracking-wider text-slate-400">Informasi Pasien</h3>
+                        <h3 class="mb-3 text-xs font-extrabold uppercase tracking-wider text-slate-400">Informasi pasien</h3>
                         <div class="divide-y divide-slate-100 rounded-xl border border-slate-100 px-4">
-                            <div class="flex justify-between gap-4 py-3 text-sm"><span class="text-slate-500">Nama Pasien</span><strong class="text-right text-slate-800"><?= e($bukti['nama']); ?></strong></div>
+                            <div class="flex justify-between gap-4 py-3 text-sm"><span class="text-slate-500">Nama pasien</span><strong class="text-right text-slate-800"><?= e($bukti['nama']); ?></strong></div>
                             <div class="flex justify-between gap-4 py-3 text-sm"><span class="text-slate-500">NIK</span><strong class="text-right text-slate-800"><?= e($bukti['nik']); ?></strong></div>
-                            <div class="flex justify-between gap-4 py-3 text-sm"><span class="text-slate-500">Poli Tujuan</span><strong class="text-right text-slate-800"><?= e($bukti['poli'] ?? '-'); ?></strong></div>
+                            <div class="flex justify-between gap-4 py-3 text-sm"><span class="text-slate-500">poli Tujuan</span><strong class="text-right text-slate-800"><?= e($bukti['poli'] ?? '-'); ?></strong></div>
                             <div class="flex justify-between gap-4 py-3 text-sm"><span class="text-slate-500">Tanggal Pendaftaran</span><strong class="text-right text-slate-800"><?= date('d-m-Y', strtotime($bukti['tanggal'])); ?></strong></div>
                             <div class="flex justify-between gap-4 py-3 text-sm"><span class="text-slate-500">Waktu</span><strong class="text-right text-slate-800"><?= e($bukti['waktu']); ?> WITA</strong></div>
                             <div class="flex justify-between gap-4 py-3 text-sm"><span class="text-slate-500">Status Antrean</span><strong class="text-right text-emerald-700">Menunggu</strong></div>
                         </div>
                     </div>
                     <div class="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-800">
-                        <strong>Berhasil!</strong> Pasien sudah masuk ke daftar antrean dengan status <strong>Menunggu</strong>. Silakan buka halaman Antrian untuk memanggil pasien.
+                        <strong>Berhasil!</strong> pasien sudah masuk ke daftar antrean dengan status <strong>Menunggu</strong>. Silakan buka halaman antrian untuk memanggil pasien.
                     </div>
                     <div class="no-print mt-6 flex flex-col gap-3 border-t border-slate-100 pt-6 sm:flex-row">
                         <button type="button" onclick="window.print()" class="btn-primary flex-1">Cetak Bukti</button>
@@ -469,7 +469,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
             <div class="mb-6">
                 <article class="panel flex items-center justify-between p-5 sm:max-w-md">
                     <div>
-                        <p class="text-xs font-semibold text-slate-500">Total Pasien Terdaftar</p>
+                        <p class="text-xs font-semibold text-slate-500">Total pasien Terdaftar</p>
                         <p class="mt-2 text-3xl font-extrabold tracking-tight text-slate-900"><?= number_format($totalPasien); ?></p>
                         <p class="mt-1 text-xs text-slate-400">Jumlah data yang tersimpan pada database pasien</p>
                     </div>
@@ -482,7 +482,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
                     <div class="flex items-center gap-4">
                         <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-2xl font-bold text-blue-700">＋</div>
                         <div>
-                            <h2 class="text-lg font-extrabold text-slate-900">Formulir Pendaftaran &amp; Antrean Pasien</h2>
+                            <h2 class="text-lg font-extrabold text-slate-900">Formulir Pendaftaran &amp; Antrean pasien</h2>
                             <p class="mt-1 text-sm text-slate-500">Pilih status pasien (Baru atau Lama) lalu tentukan poli tujuan pemeriksaan.</p>
                         </div>
                     </div>
@@ -493,19 +493,19 @@ require_once __DIR__ . '/../includes/sidebar.php';
                     <input type="hidden" name="jenis_pasien" id="jenis_pasien" value="<?= e($jenisAktif); ?>">
 
                     <div class="mb-7 rounded-xl border border-blue-100 bg-blue-50/70 p-4 text-xs leading-6 text-blue-800">
-                        Pilih <strong>Pasien Baru</strong> untuk membuat Nomor Rekam Medis (No. RM) otomatis, atau pilih <strong>Pasien Lama</strong> untuk langsung mengambil nomor antrean poli menggunakan <strong>No. RM, NIK, atau Nama Lengkap</strong>.
+                        Pilih <strong>pasien Baru</strong> untuk membuat Nomor Rekam Medis (No. RM) otomatis, atau pilih <strong>pasien Lama</strong> untuk langsung mengambil nomor antrean poli menggunakan <strong>No. RM, NIK, atau Nama Lengkap</strong>.
                     </div>
 
-                    <!-- BAGIAN 01: PILIH JENIS PASIEN (BARU / LAMA) -->
+                    <!-- BAGIAN 01: PILIH JENIS pasien (BARU / LAMA) -->
                     <section class="mb-8">
                         <div class="mb-5 flex items-center gap-3 border-b border-slate-100 pb-4">
                             <span class="section-number">01</span>
-                            <div><h3 class="font-extrabold text-slate-900">Jenis Pasien</h3><p class="mt-1 text-xs text-slate-400">Pilih sesuai status kunjungan pasien.</p></div>
+                            <div><h3 class="font-extrabold text-slate-900">Jenis pasien</h3><p class="mt-1 text-xs text-slate-400">Pilih sesuai status kunjungan pasien.</p></div>
                         </div>
                         <div class="grid gap-4 sm:grid-cols-2">
                             <button type="button" id="cardJenisBaru" onclick="pilihJenisPasien('baru')" class="jenis-card <?= $jenisAktif === 'baru' ? 'active' : ''; ?>">
                                 <div class="flex items-center justify-between gap-2">
-                                    <strong class="text-sm text-slate-900">Pasien Baru</strong>
+                                    <strong class="text-sm text-slate-900">pasien Baru</strong>
                                     <span id="badgeJenisBaru" class="rounded-full px-2.5 py-0.5 text-[11px] font-bold <?= $jenisAktif === 'baru' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-500'; ?>">
                                         No. RM Baru
                                     </span>
@@ -515,7 +515,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
 
                             <button type="button" id="cardJenisLama" onclick="pilihJenisPasien('lama')" class="jenis-card <?= $jenisAktif === 'lama' ? 'active' : ''; ?>">
                                 <div class="flex items-center justify-between gap-2">
-                                    <strong class="text-sm text-slate-900">Pasien Lama</strong>
+                                    <strong class="text-sm text-slate-900">pasien Lama</strong>
                                     <span id="badgeJenisLama" class="rounded-full px-2.5 py-0.5 text-[11px] font-bold <?= $jenisAktif === 'lama' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-500'; ?>">
                                         Sudah Punya RM
                                     </span>
@@ -525,12 +525,12 @@ require_once __DIR__ . '/../includes/sidebar.php';
                         </div>
                     </section>
 
-                    <!-- BAGIAN 02A: IDENTITAS PASIEN BARU -->
+                    <!-- BAGIAN 02A: IDENTITAS pasien BARU -->
                     <section class="mb-8 <?= $jenisAktif === 'lama' ? 'hidden' : ''; ?>" id="bagianPasienBaru">
-                        <div class="mb-5 flex items-center gap-3 border-b border-slate-100 pb-4"><span class="section-number">02</span><div><h3 class="font-extrabold text-slate-900">Identitas Pasien Baru</h3><p class="mt-1 text-xs text-slate-400">Isi sesuai identitas resmi pasien.</p></div></div>
+                        <div class="mb-5 flex items-center gap-3 border-b border-slate-100 pb-4"><span class="section-number">02</span><div><h3 class="font-extrabold text-slate-900">Identitas pasien Baru</h3><p class="mt-1 text-xs text-slate-400">Isi sesuai identitas resmi pasien.</p></div></div>
                         <div class="grid gap-x-5 gap-y-5 sm:grid-cols-2">
                             <div><label class="field-label" for="nik">Nomor Induk Kependudukan <span class="text-rose-500">*</span></label><input class="field-control" type="text" id="nik" name="nik" maxlength="16" minlength="16" pattern="[0-9]{16}" inputmode="numeric" placeholder="Masukkan 16 digit NIK" value="<?= e($old['nik'] ?? ''); ?>"><p class="field-hint">NIK harus terdiri dari 16 digit angka.</p></div>
-                            <div><label class="field-label" for="nama_pasien">Nama Lengkap Pasien <span class="text-rose-500">*</span></label><input class="field-control" type="text" id="nama_pasien" name="nama_pasien" maxlength="100" placeholder="Masukkan nama lengkap" value="<?= e($old['nama_pasien'] ?? ''); ?>"></div>
+                            <div><label class="field-label" for="nama_pasien">Nama Lengkap pasien <span class="text-rose-500">*</span></label><input class="field-control" type="text" id="nama_pasien" name="nama_pasien" maxlength="100" placeholder="Masukkan nama lengkap" value="<?= e($old['nama_pasien'] ?? ''); ?>"></div>
                             <div><label class="field-label" for="jenis_kelamin">Jenis Kelamin <span class="text-rose-500">*</span></label><select class="field-control" id="jenis_kelamin" name="jenis_kelamin"><option value="">Pilih jenis kelamin</option><option value="L" <?= ($old['jenis_kelamin'] ?? '') === 'L' ? 'selected' : ''; ?>>Laki-laki</option><option value="P" <?= ($old['jenis_kelamin'] ?? '') === 'P' ? 'selected' : ''; ?>>Perempuan</option></select></div>
                             <div><label class="field-label" for="tanggal_lahir">Tanggal Lahir <span class="text-rose-500">*</span></label><input class="field-control" type="date" id="tanggal_lahir" name="tanggal_lahir" max="<?= date('Y-m-d'); ?>" value="<?= e($old['tanggal_lahir'] ?? ''); ?>"></div>
                             <div><label class="field-label" for="golongan_darah">Golongan Darah <span class="font-normal text-slate-400">(Opsional)</span></label><select class="field-control" id="golongan_darah" name="golongan_darah"><option value="">Belum diketahui</option><?php foreach (['A','B','AB','O'] as $gol): ?><option value="<?= $gol; ?>" <?= ($old['golongan_darah'] ?? '') === $gol ? 'selected' : ''; ?>><?= $gol; ?></option><?php endforeach; ?></select></div>
@@ -539,12 +539,12 @@ require_once __DIR__ . '/../includes/sidebar.php';
                         </div>
                     </section>
 
-                    <!-- BAGIAN 02B: IDENTITAS PASIEN LAMA (CARI NO. RM / NIK / NAMA LENGKAP) -->
+                    <!-- BAGIAN 02B: IDENTITAS pasien LAMA (CARI NO. RM / NIK / NAMA LENGKAP) -->
                     <section class="mb-8 <?= $jenisAktif === 'baru' ? 'hidden' : ''; ?>" id="bagianPasienLama">
                         <div class="mb-5 flex items-center gap-3 border-b border-slate-100 pb-4">
                             <span class="section-number">02</span>
                             <div>
-                                <h3 class="font-extrabold text-slate-900">Identitas Pasien Lama</h3>
+                                <h3 class="font-extrabold text-slate-900">Identitas pasien Lama</h3>
                                 <p class="mt-1 text-xs text-slate-400">Cari data pasien berdasarkan No. RM, NIK, atau Nama Lengkap.</p>
                             </div>
                         </div>
@@ -553,7 +553,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
 
                         <div class="relative" id="wrapCariPasienLama">
                             <label class="field-label" for="cari_pasien_lama">
-                                Cari Pasien (No. RM / NIK / Nama Lengkap) <span class="text-rose-500">*</span>
+                                Cari pasien (No. RM / NIK / Nama Lengkap) <span class="text-rose-500">*</span>
                             </label>
                             <div class="relative flex items-center">
                                 <input class="field-control pr-10" type="text" id="cari_pasien_lama" name="cari_pasien_lama"
@@ -566,11 +566,11 @@ require_once __DIR__ . '/../includes/sidebar.php';
                             </div>
                             <p class="field-hint">Pilih pasien dari daftar hasil pencarian agar No. RM terhubung otomatis ke antrean.</p>
 
-                            <!-- DROPDOWN HASIL PENCARIAN PASIEN LAMA -->
+                            <!-- DROPDOWN HASIL PENCARIAN pasien LAMA -->
                             <div id="dropdownPasienLama" class="hidden absolute left-0 right-0 z-30 mt-1 max-h-64 overflow-y-auto divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white shadow-xl"></div>
                         </div>
 
-                        <!-- KARTU IDENTITAS PASIEN LAMA TERPILIH -->
+                        <!-- KARTU IDENTITAS pasien LAMA TERPILIH -->
                         <div id="kartuPasienLama" class="hidden mt-4 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs">
                             <div class="flex flex-wrap items-start justify-between gap-3">
                                 <div class="space-y-1.5">
@@ -588,16 +588,16 @@ require_once __DIR__ . '/../includes/sidebar.php';
                                 </div>
                                 <button type="button" onclick="resetPasienLama()"
                                     class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-50">
-                                    Ganti Pasien
+                                    Ganti pasien
                                 </button>
                             </div>
                         </div>
                     </section>
 
-                    <!-- BAGIAN 03: POLI TUJUAN (UNTUK PASIEN BARU MAUPUN PASIEN LAMA) -->
+                    <!-- BAGIAN 03: poli TUJUAN (UNTUK pasien BARU MAUPUN pasien LAMA) -->
                     <section class="mb-8">
-                        <div class="mb-5 flex items-center gap-3 border-b border-slate-100 pb-4"><span class="section-number">03</span><div><h3 class="font-extrabold text-slate-900">Poli Tujuan</h3><p class="mt-1 text-xs text-slate-400">Pilih poli yang ingin dituju pasien.</p></div></div>
-                        <label class="field-label" for="id_poli">Pilih Poli <span class="text-rose-500">*</span></label>
+                        <div class="mb-5 flex items-center gap-3 border-b border-slate-100 pb-4"><span class="section-number">03</span><div><h3 class="font-extrabold text-slate-900">poli Tujuan</h3><p class="mt-1 text-xs text-slate-400">Pilih poli yang ingin dituju pasien.</p></div></div>
+                        <label class="field-label" for="id_poli">Pilih poli <span class="text-rose-500">*</span></label>
                         <select class="field-control" id="id_poli" name="id_poli" required>
                             <option value="">-- Pilih poli tujuan --</option>
                             <?php foreach ($daftarPoli as $poli): ?>
@@ -696,7 +696,7 @@ function renderDropdownPasienLama(keyword = '') {
     });
 
     if (matches.length === 0) {
-        dd.innerHTML = `<div class="px-4 py-3.5 text-xs text-slate-500">Pasien <b>"${escapeHtml(keyword)}"</b> tidak ditemukan. Silakan pilih mode <b>Pasien Baru</b> jika belum pernah terdaftar.</div>`;
+        dd.innerHTML = `<div class="px-4 py-3.5 text-xs text-slate-500">pasien <b>"${escapeHtml(keyword)}"</b> tidak ditemukan. Silakan pilih mode <b>pasien Baru</b> jika belum pernah terdaftar.</div>`;
     } else {
         dd.innerHTML = matches.slice(0, 25).map(p => {
             const jkLabel = p.JENIS_KELAMIN === 'L' ? 'Laki-laki' : (p.JENIS_KELAMIN === 'P' ? 'Perempuan' : '-');
