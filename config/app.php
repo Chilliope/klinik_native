@@ -8,7 +8,10 @@ $baseUrl = trim($_ENV['BASE_URL'] ?? '');
 if ($baseUrl === '') {
     $scriptName = $_SERVER['SCRIPT_NAME'] ?? '/';
     $normalizedScriptName = str_replace(chr(92), '/', $scriptName);
-    $projectRoot = dirname(dirname($normalizedScriptName));
+    $scriptDirectory = dirname($normalizedScriptName);
+    $projectRoot = basename($scriptDirectory) === 'pages'
+        ? dirname($scriptDirectory)
+        : $scriptDirectory;
     $baseUrl = ($projectRoot === '/' || $projectRoot === '.') ? '/' : rtrim($projectRoot, '/') . '/';
 } else {
     $baseUrl = rtrim($baseUrl, '/') . '/';
