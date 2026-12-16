@@ -20,51 +20,51 @@ function dashboard_rows(mysqli $conn, string $sql): array {
 
 $today = date('Y-m-d');
 $counts = [
-    'pasien' => dashboard_count($conn, 'SELECT COUNT(*) AS total FROM PASIEN'),
-    'dokter' => dashboard_count($conn, 'SELECT COUNT(*) AS total FROM DOKTER'),
-    'poli' => dashboard_count($conn, 'SELECT COUNT(*) AS total FROM POLI'),
-    'obat' => dashboard_count($conn, 'SELECT COUNT(*) AS total FROM OBAT'),
-    'antrian' => dashboard_count($conn, 'SELECT COUNT(*) AS total FROM ANTRIAN'),
-    'kunjungan' => dashboard_count($conn, 'SELECT COUNT(*) AS total FROM KUNJUNGAN'),
-    'pembayaran' => dashboard_count($conn, 'SELECT COUNT(*) AS total FROM PEMBAYARAN'),
-    'akun' => dashboard_count($conn, 'SELECT COUNT(*) AS total FROM AKUN'),
+    'pasien' => dashboard_count($conn, 'SELECT COUNT(*) AS total FROM pasien'),
+    'dokter' => dashboard_count($conn, 'SELECT COUNT(*) AS total FROM dokter'),
+    'poli' => dashboard_count($conn, 'SELECT COUNT(*) AS total FROM poli'),
+    'obat' => dashboard_count($conn, 'SELECT COUNT(*) AS total FROM obat'),
+    'antrian' => dashboard_count($conn, 'SELECT COUNT(*) AS total FROM antrian'),
+    'kunjungan' => dashboard_count($conn, 'SELECT COUNT(*) AS total FROM kunjungan'),
+    'pembayaran' => dashboard_count($conn, 'SELECT COUNT(*) AS total FROM pembayaran'),
+    'akun' => dashboard_count($conn, 'SELECT COUNT(*) AS total FROM akun'),
 ];
 
 $todayStats = [
-    'antrian' => dashboard_count($conn, "SELECT COUNT(*) AS total FROM ANTRIAN WHERE TANGGAL_ANTRIAN = '{$today}'"),
-    'menunggu' => dashboard_count($conn, "SELECT COUNT(*) AS total FROM ANTRIAN WHERE TANGGAL_ANTRIAN = '{$today}' AND STATUS_ANTRIAN = 'Menunggu'"),
-    'dipanggil' => dashboard_count($conn, "SELECT COUNT(*) AS total FROM ANTRIAN WHERE TANGGAL_ANTRIAN = '{$today}' AND STATUS_ANTRIAN = 'Dipanggil'"),
-    'hadir' => dashboard_count($conn, "SELECT COUNT(*) AS total FROM ANTRIAN WHERE TANGGAL_ANTRIAN = '{$today}' AND STATUS_ANTRIAN = 'Hadir'"),
-    'terlewat' => dashboard_count($conn, "SELECT COUNT(*) AS total FROM ANTRIAN WHERE TANGGAL_ANTRIAN = '{$today}' AND STATUS_ANTRIAN = 'Terlewat'"),
-    'kunjungan' => dashboard_count($conn, "SELECT COUNT(*) AS total FROM KUNJUNGAN WHERE TANGGAL_KUNJUNGAN = '{$today}'"),
-    'pembayaran' => dashboard_count($conn, "SELECT COUNT(*) AS total FROM PEMBAYARAN WHERE TANGGAL_BAYAR = '{$today}'"),
+    'antrian' => dashboard_count($conn, "SELECT COUNT(*) AS total FROM antrian WHERE TANGGAL_ANTRIAN = '{$today}'"),
+    'menunggu' => dashboard_count($conn, "SELECT COUNT(*) AS total FROM antrian WHERE TANGGAL_ANTRIAN = '{$today}' AND STATUS_ANTRIAN = 'Menunggu'"),
+    'dipanggil' => dashboard_count($conn, "SELECT COUNT(*) AS total FROM antrian WHERE TANGGAL_ANTRIAN = '{$today}' AND STATUS_ANTRIAN = 'Dipanggil'"),
+    'hadir' => dashboard_count($conn, "SELECT COUNT(*) AS total FROM antrian WHERE TANGGAL_ANTRIAN = '{$today}' AND STATUS_ANTRIAN = 'Hadir'"),
+    'terlewat' => dashboard_count($conn, "SELECT COUNT(*) AS total FROM antrian WHERE TANGGAL_ANTRIAN = '{$today}' AND STATUS_ANTRIAN = 'Terlewat'"),
+    'kunjungan' => dashboard_count($conn, "SELECT COUNT(*) AS total FROM kunjungan WHERE TANGGAL_KUNJUNGAN = '{$today}'"),
+    'pembayaran' => dashboard_count($conn, "SELECT COUNT(*) AS total FROM pembayaran WHERE TANGGAL_BAYAR = '{$today}'"),
 ];
 
 $paymentSummary = dashboard_rows($conn, "
     SELECT STATUS_BAYAR, COUNT(*) AS JUMLAH, COALESCE(SUM(TOTAL_BIAYA), 0) AS TOTAL
-    FROM PEMBAYARAN GROUP BY STATUS_BAYAR ORDER BY JUMLAH DESC
+    FROM pembayaran GROUP BY STATUS_BAYAR ORDER BY JUMLAH DESC
 ");
 
 $recentVisits = dashboard_rows($conn, "
     SELECT k.ID_KUNJUNGAN, k.TANGGAL_KUNJUNGAN, k.STATUS_KUNJUNGAN,
            k.JENIS_PEMBAYARAN, p.NAMA_PASIEN, p.NO_RM,
            d.NAMA_DOKTER, po.NAMA_POLI
-    FROM KUNJUNGAN k
-    JOIN PASIEN p ON p.NO_RM = k.NO_RM
-    JOIN DOKTER d ON d.ID_DOKTER = k.ID_DOKTER
-    JOIN POLI po ON po.ID_POLI = d.ID_POLI
+    FROM kunjungan k
+    JOIN pasien p ON p.NO_RM = k.NO_RM
+    JOIN dokter d ON d.ID_DOKTER = k.ID_DOKTER
+    JOIN poli po ON po.ID_POLI = d.ID_POLI
     ORDER BY k.ID_KUNJUNGAN DESC LIMIT 8
 ");
 
 $lowStock = dashboard_rows($conn, "
     SELECT o.NAMA_OBAT, o.STOK, o.SATUAN, g.NAMA_GOLONGAN
-    FROM OBAT o JOIN GOLONGAN_OBAT g ON g.ID_GOLONGAN = o.ID_GOLONGAN
+    FROM obat o JOIN golongan_obat g ON g.ID_GOLONGAN = o.ID_GOLONGAN
     WHERE o.STOK <= 10 ORDER BY o.STOK ASC, o.NAMA_OBAT ASC LIMIT 8
 ");
 
 $revenueTodayResult = mysqli_query($conn, "
     SELECT COALESCE(SUM(TOTAL_BIAYA), 0) AS total
-    FROM PEMBAYARAN WHERE TANGGAL_BAYAR = '{$today}' AND STATUS_BAYAR = 'Lunas'
+    FROM pembayaran WHERE TANGGAL_BAYAR = '{$today}' AND STATUS_BAYAR = 'Lunas'
 ");
 $revenueToday = $revenueTodayResult ? (float) (mysqli_fetch_assoc($revenueTodayResult)['total'] ?? 0) : 0;
 
@@ -85,14 +85,14 @@ require_once __DIR__ . '/includes/sidebar.php';
     <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <?php
         $cards = [
-            ['Total Pasien', $counts['pasien'], 'Data rekam medis'],
-            ['Total Dokter', $counts['dokter'], 'Tenaga medis'],
-            ['Total Poli', $counts['poli'], 'Layanan klinik'],
-            ['Jenis Obat', $counts['obat'], 'Data persediaan'],
-            ['Total Antrian', $counts['antrian'], 'Seluruh tanggal'],
-            ['Total Kunjungan', $counts['kunjungan'], 'Riwayat pemeriksaan'],
-            ['Total Pembayaran', $counts['pembayaran'], 'Transaksi tercatat'],
-            ['Akun Pengguna', $counts['akun'], 'Akun sistem'],
+            ['Total pasien', $counts['pasien'], 'Data rekam medis'],
+            ['Total dokter', $counts['dokter'], 'Tenaga medis'],
+            ['Total poli', $counts['poli'], 'Layanan klinik'],
+            ['Jenis obat', $counts['obat'], 'Data persediaan'],
+            ['Total antrian', $counts['antrian'], 'Seluruh tanggal'],
+            ['Total kunjungan', $counts['kunjungan'], 'Riwayat pemeriksaan'],
+            ['Total pembayaran', $counts['pembayaran'], 'Transaksi tercatat'],
+            ['akun Pengguna', $counts['akun'], 'akun sistem'],
         ];
         foreach ($cards as [$label, $value, $hint]):
         ?>
@@ -113,9 +113,9 @@ require_once __DIR__ . '/includes/sidebar.php';
                 ['Antrean Hari Ini', $todayStats['antrian']],
                 ['Menunggu', $todayStats['menunggu']],
                 ['Sedang Dipanggil', $todayStats['dipanggil']],
-                ['Pasien Hadir', $todayStats['hadir']],
+                ['pasien Hadir', $todayStats['hadir']],
                 ['Antrean Terlewat', $todayStats['terlewat']],
-                ['Kunjungan Hari Ini', $todayStats['kunjungan']],
+                ['kunjungan Hari Ini', $todayStats['kunjungan']],
                 ['Transaksi Hari Ini', $todayStats['pembayaran']],
             ] as [$label, $value]): ?>
                 <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -132,10 +132,10 @@ require_once __DIR__ . '/includes/sidebar.php';
 
     <section class="mt-8 grid gap-6 xl:grid-cols-2">
         <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-            <div class="border-b border-slate-100 p-5"><h2 class="font-semibold text-slate-800">Kunjungan Terbaru</h2><p class="text-sm text-slate-500">Delapan kunjungan terakhir yang tercatat.</p></div>
+            <div class="border-b border-slate-100 p-5"><h2 class="font-semibold text-slate-800">kunjungan Terbaru</h2><p class="text-sm text-slate-500">Delapan kunjungan terakhir yang tercatat.</p></div>
             <div class="overflow-x-auto">
                 <table class="w-full text-left text-sm">
-                    <thead class="bg-slate-50 text-xs uppercase text-slate-500"><tr><th class="px-4 py-3">Pasien</th><th class="px-4 py-3">Dokter / Poli</th><th class="px-4 py-3">Tanggal</th><th class="px-4 py-3">Status</th></tr></thead>
+                    <thead class="bg-slate-50 text-xs uppercase text-slate-500"><tr><th class="px-4 py-3">pasien</th><th class="px-4 py-3">dokter / poli</th><th class="px-4 py-3">Tanggal</th><th class="px-4 py-3">Status</th></tr></thead>
                     <tbody class="divide-y divide-slate-100">
                     <?php if (!$recentVisits): ?><tr><td colspan="4" class="px-4 py-6 text-center text-slate-500">Belum ada data kunjungan.</td></tr><?php endif; ?>
                     <?php foreach ($recentVisits as $visit): ?>
@@ -152,7 +152,7 @@ require_once __DIR__ . '/includes/sidebar.php';
         </div>
 
         <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-            <div class="border-b border-slate-100 p-5"><h2 class="font-semibold text-slate-800">Ringkasan Pembayaran</h2><p class="text-sm text-slate-500">Jumlah dan nominal berdasarkan status transaksi.</p></div>
+            <div class="border-b border-slate-100 p-5"><h2 class="font-semibold text-slate-800">Ringkasan pembayaran</h2><p class="text-sm text-slate-500">Jumlah dan nominal berdasarkan status transaksi.</p></div>
             <div class="overflow-x-auto">
                 <table class="w-full text-left text-sm">
                     <thead class="bg-slate-50 text-xs uppercase text-slate-500"><tr><th class="px-4 py-3">Status</th><th class="px-4 py-3">Jumlah</th><th class="px-4 py-3">Total Nominal</th></tr></thead>
@@ -168,10 +168,10 @@ require_once __DIR__ . '/includes/sidebar.php';
     </section>
 
     <section class="mt-6 overflow-hidden rounded-xl border border-amber-200 bg-white shadow-sm">
-        <div class="border-b border-amber-100 bg-amber-50 p-5"><h2 class="font-semibold text-amber-900">Perhatian Stok Obat</h2><p class="text-sm text-amber-700">Obat dengan stok 10 atau kurang perlu diperiksa.</p></div>
+        <div class="border-b border-amber-100 bg-amber-50 p-5"><h2 class="font-semibold text-amber-900">Perhatian Stok obat</h2><p class="text-sm text-amber-700">obat dengan stok 10 atau kurang perlu diperiksa.</p></div>
         <div class="overflow-x-auto">
             <table class="w-full text-left text-sm">
-                <thead class="bg-slate-50 text-xs uppercase text-slate-500"><tr><th class="px-4 py-3">Nama Obat</th><th class="px-4 py-3">Golongan</th><th class="px-4 py-3">Stok</th></tr></thead>
+                <thead class="bg-slate-50 text-xs uppercase text-slate-500"><tr><th class="px-4 py-3">Nama obat</th><th class="px-4 py-3">Golongan</th><th class="px-4 py-3">Stok</th></tr></thead>
                 <tbody class="divide-y divide-slate-100">
                 <?php if (!$lowStock): ?><tr><td colspan="3" class="px-4 py-6 text-center text-slate-500">Tidak ada obat dengan stok kritis.</td></tr><?php endif; ?>
                 <?php foreach ($lowStock as $medicine): ?>
