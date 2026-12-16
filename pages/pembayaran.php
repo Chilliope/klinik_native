@@ -15,6 +15,9 @@ if (!function_exists('e')) {
 
 if (!function_exists('redirect')) {
     function redirect(string $url): void {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
         header("Location: {$url}");
         exit;
     }
@@ -649,7 +652,6 @@ $antrean_tagihan     = get_kunjungan_belum_lunas($conn);
 $preselect_kunjungan = (int) ($_GET['id_kunjungan'] ?? 0);
 $preselect_rm        = trim((string) ($_GET['no_rm'] ?? ''));
 
-// Ringkasan menghitung seluruh transaksi Lunas (Umum + BPJS Rp 0)
 $ringkasan = mysqli_fetch_assoc(mysqli_query($conn, "
     SELECT COUNT(*) AS transaksi,
            COALESCE(SUM(TOTAL_BIAYA), 0) AS pendapatan,
@@ -887,6 +889,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
 
         <form method="POST" id="formTransaksiBayar" class="space-y-5">
             <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_pembayaran']) ?>">
+            <input type="hidden" name="simpan_pembayaran" value="1">
 
             <div class="grid gap-4 md:grid-cols-2">
                 <div>
@@ -984,7 +987,7 @@ require_once __DIR__ . '/../includes/sidebar.php';
                     </div>
                 </div>
 
-                <button type="submit" name="simpan_pembayaran" id="btnSimpanBayar"
+                <button type="submit" id="btnSimpanBayar"
                     class="rounded-lg bg-emerald-700 px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-800">
                     Simpan Pembayaran (Lunas)
                 </button>
@@ -1094,6 +1097,7 @@ const metodeSelect = document.getElementById('metodeSelect');
 const metodeHidden = document.getElementById('metodeHidden');
 let dataKunjungan  = [...antreanAwal];
 let totalTagihanAktif = 0;
+let sedangMenyimpan   = false;
 
 const escHtml = v => String(v ?? '').replace(/[&<>"']/g, c => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'
@@ -1282,6 +1286,11 @@ pilih.addEventListener('change', () => {
 });
 
 document.getElementById('formTransaksiBayar').addEventListener('submit', e => {
+    if (sedangMenyimpan) {
+        e.preventDefault();
+        return;
+    }
+
     if (metodeHidden.value === 'Tunai') {
         const bayar = Number(document.getElementById('uangDiterima').value || 0);
         if (bayar > 0 && bayar < totalTagihanAktif) {
@@ -1290,6 +1299,8 @@ document.getElementById('formTransaksiBayar').addEventListener('submit', e => {
             return;
         }
     }
+
+    sedangMenyimpan = true;
     const btn = document.getElementById('btnSimpanBayar');
     btn.disabled = true;
     btn.textContent = 'Menyimpan...';
